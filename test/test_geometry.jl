@@ -321,3 +321,26 @@ len(pans) = sum(panel_length(P) for P in pans)
         @test_throws ErrorException build_mesh([a, discretize_curve(θ -> 0.3Vec2(cos(θ), sin(θ)), p; tol=1e-12)], p)
     end
 end
+
+# smooth_weights: ∫ x^m y^n dA against Green's theorem on the boundary panels (∮ x^{m+1} y^n /(m+1) dy, exact on the
+# polynomial panel curves, which the area panels tile exactly); the edge-weighted rule ad.w / wfac for comparison.
+@testset "smooth_weights: monomials against the boundary integral" begin
+    xg, wg = gausslegendre(40)
+    bint(pans, m, n) = sum(sum(begin
+        g, dg = curve_eval(P, s); g[1]^(m + 1) * g[2]^n / (m + 1) * dg[2] * ws
+    end for (s, ws) in zip(xg, wg)) for P in pans)
+    for (γ, p, el) in ((θ -> Vec2(1.2cos(θ), 0.8sin(θ)), 8, 1), (θ -> (1 + 0.2cos(3θ)) * Vec2(cos(θ), sin(θ)), 10, 3))
+        pans = discretize_curve(γ, p)
+        _, ad, _ = build_mesh(pans, p; edge_layers=el)
+        w = smooth_weights(ad)
+        @test length(w) == length(ad)
+        errs = Float64[]; naive = Float64[]
+        for (m, n) in ((0, 0), (2, 0), (1, 1), (2, 2), (4, 1), (0, 6))
+            f = [x[1]^m * x[2]^n for x in ad.x]; ex = bint(pans, m, n); sc = max(abs(ex), bint(pans, 0, 0))
+            push!(errs, abs(sum(w .* f) - ex) / sc); push!(naive, abs(sum(ad.w .* f ./ ad.wfac) - ex) / sc)
+        end
+        @test maximum(errs) <= 1e-10                       # the tensor rule on the panel maps (degree ~ p − 1)
+        @test maximum(naive) > 100 * maximum(errs)          # the weighted rule on smooth f: algebraic
+        println("    smooth_weights p = $p: max rel error $(maximum(errs)); ad.w / wfac: $(maximum(naive))")
+    end
+end

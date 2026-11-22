@@ -44,6 +44,7 @@ include("kernels/symbol.jl")
 include("kernels/ewald2d.jl")
 include("kernels/ewald.jl")
 include("kernels/ewald_radial2d.jl")
+include("kernels/logsplit.jl")
 # local (singular / near-singular) quadrature
 include("quadrature/line_quad.jl")
 include("quadrature/area_quad.jl")
@@ -51,6 +52,7 @@ include("quadrature/area_quad.jl")
 include("evaluators/evaluator.jl")
 include("evaluators/volume.jl")
 include("evaluators/single_layer.jl")
+include("evaluators/complex.jl")
 
 # FINUFFT links the same libfftw3 as FFTW.jl, which (with Julia threads > 1) installs a callback that runs FFTW's
 # parallel loops as Julia tasks. FINUFFT's threaded FFTs then segfault inside those tasks once the grids are large
@@ -82,7 +84,7 @@ export G2, G3, P2, T2, stress2, LaplaceKernel2D, LaplaceGradient2D, BiharmonicGr
        interleave, deinterleave, SmoothConvolution, smooth_apply, EwaldStokes3D, EwaldLaplace3D, RadialEwald2D, ewald_apply, FilmEwald,
        film_ewald_apply, ewald_spread, ewald_velocity, ewald_traction, ewald_velocity3d_boundary
 # kernels from Fourier symbols
-export SymbolKernel, RadialTable, Stokeslet3D, LaplaceKernel3D, kernel_symbol, kernel_remainder, remainder_tensor,
+export SymbolKernel, RadialTable, LogSplitKernel, log_split, kernel_value, Stokeslet3D, LaplaceKernel3D, kernel_symbol, kernel_remainder, remainder_tensor,
        table_range, kernel_integral, cached_kernel
 # quadrature
 export LineQuad, line_near_lists, line_panel_weights!, line_correction, slp2d_correction, slp2d_self_correction,
@@ -90,7 +92,7 @@ export LineQuad, line_near_lists, line_panel_weights!, line_correction, slp2d_co
        slp2d_traction_eval, log_product_weights, AreaUpsampling, upsample, area_correction, area_local_weights,
        AreaQuadOpts, boundary_target_info, panel_preimage
 # evaluators
-export Evaluator, evaluator_matrix, local_blocks, panel_groups, kernel_shape, VolumePotentials, volume_grad, volume_bgrad, volume_potential,
+export Evaluator, ComplexEvaluator, evaluator_matrix, smooth_weights, local_blocks, panel_groups, kernel_shape, VolumePotentials, volume_grad, volume_bgrad, volume_potential,
        SingleLayer3D, single_layer
 
 end

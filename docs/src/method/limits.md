@@ -23,7 +23,8 @@ one layer: the charged disc at p = 10 is within 1.9e-10 near the edge (``d < 0.0
 
 A density with the ``d^{-1/2}`` edge singularity goes in the stored form (`density = :stored`), a density smooth up to
 ``\Gamma`` in the smooth form (`density = :smooth`); either one in the other form converges only algebraically
-([Getting started](@ref "Nodes, weights and densities")).
+([Getting started](@ref "Nodes, weights and densities")). The same holds for plain integrals: `smooth_weights(ad)`
+integrates smooth nodal values, `ad.w` edge-singular ones.
 
 ## Close approach
 

@@ -67,6 +67,9 @@ A density on the area mesh comes in one of two forms, chosen when you build an e
   copy of the mesh. Integrating a smooth density with the weighted rule converges only algebraically (the area of the
   unit disc as `sum(ad.w ./ ad.wfac)` is off by 1e-4 at p = 10), so use `:smooth` for smooth data.
 
+To integrate a smooth function sampled at the nodes yourself, `smooth_weights(ad)` gives the weights of the same rule:
+``\int_\Omega f\,dA \approx`` `sum(smooth_weights(ad) .* f)`, to the accuracy of the mesh (1e-12 for polynomials).
+
 ## An evaluator
 
 An `Evaluator` is the potential of a kernel from sources on a mesh, at a set of targets: the plain quadrature rule
@@ -145,7 +148,7 @@ LinearAlgebra.mul!(y, ::BlockJacobi, x) = (for (i, f) in zip(idx, F); y[i] = f \
 
 The same evaluator takes sources on ``\Gamma``: `Evaluator(K, bd; targets)`, with targets off ``\Gamma`` or on it
 (on it: kernels bounded at ``r = 0``, and those whose logarithmic split ``A\log\rho + S`` is known, `LaplaceKernel2D`,
-`MHKernel` and the 2D Stokeslet). Its sum is direct, but for `MHKernel` (FMM2D). For the 2D Stokes single layer on ``\Gamma`` there are also the dense operators of a boundary
+`MHKernel`, the 2D Stokeslet and a real `LogSplitKernel`). Its sum is direct, but for `MHKernel` (FMM2D). For the 2D Stokes single layer on ``\Gamma`` there are also the dense operators of a boundary
 integral equation:
 
 ```julia
@@ -172,6 +175,39 @@ E = Evaluator(MyTensor(), ad)                        # direct sums, local correc
 A plain closure works for a scalar kernel; for any other shape wrap it in a type as above (the evaluator probes the
 kernel and refuses a 2×2 form it would truncate). The quadrature handles any integrable singularity at ``r = 0``
 (``\log\rho``, ``1/\rho``, and their products with smooth functions).
+
+The kernel is called at every pair of a direct sum and at thousands of polar points per target in the corrections, so
+an expensive one (special functions, tables of series) dominates the cost. A radial kernel with a logarithmic
+singularity, ``K = A(\rho)\log\rho + B(\rho)`` with ``A``, ``B`` smooth, can be tabulated once: `LogSplitKernel`
+fits piecewise polynomials to ``A`` and ``B`` on ``[0, \rho_{\max}]`` to `tol`, and beyond the first few panels
+tabulates ``K`` itself, so most evaluations cost one short polynomial and no logarithm. Its split is known
+(`log_split`), so it also serves line sources with targets on ``\Gamma``:
+
+```julia
+using SpecialFunctions: besselk, besseli
+κ = 2.5                                              # K0(κρ)/2π, as an example
+A(ρ) = -besseli(0, κ * ρ) / 2π
+B(ρ) = ρ == 0 ? (-log(κ / 2) - Base.MathConstants.eulergamma) / 2π : (besselk(0, κ * ρ) + besseli(0, κ * ρ) * log(ρ)) / 2π
+K = LogSplitKernel(A, B, 3.0; tol = 1e-10)           # ρmax ≥ the largest distance used; K.err ≤ tol
+E = Evaluator(K, ad)                                 # as any scalar kernel
+L = Evaluator(K, bd; targets = bd.x)                 # line sources, targets on Γ
+```
+
+## Complex kernels
+
+`Mat2` is real, so `Evaluator` takes real kernels. A complex scalar kernel on area sources, for complex densities, is a
+`ComplexEvaluator`: the near corrections of ``\mathrm{Re}\,K`` and ``\mathrm{Im}\,K`` from one correction pass, and
+a direct sum of ``K`` (once per pair; there is no fast sum) for the rest. It is an operator on complex vectors
+(`mul!`, `*`), with `evaluator_matrix` and `local_blocks` as for `Evaluator`:
+
+```julia
+Kc = LogSplitKernel(ρ -> cis(0.7ρ), ρ -> 0.3 + im * ρ, 3.0)    # a complex table (real(Kc), imag(Kc) for line sources)
+E = ComplexEvaluator(Kc, ad; density = :smooth)                 # targets = :area (default), :boundary (with bd) or points
+u = E * f                                                       # f::Vector{ComplexF64} at the nodes
+```
+
+The cost of an apply is ``N_{\rm trg} N_{\rm src}`` kernel evaluations, so a tabulated kernel and an iterative solver
+with a block preconditioner (`local_blocks(E, panel_groups(ad))`) are what make it usable beyond a few thousand nodes.
 
 ## Kernels from Fourier symbols
 

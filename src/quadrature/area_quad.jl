@@ -965,8 +965,8 @@ end
 """
     area_local_weights(ad, k, x0, K; on=:auto, tol=DEFAULT_TOL, opts=nothing, itarg=0)
 
-Accurate local weights of panel `k` for the target `x0`: a vector of p² 2×2 blocks W[m]
-(node order of `panel_nodes(ad,k)`) such that ∫_panel K(x0 − y) μ(y) dA ≈ Σ_m W[m] μ̃_m.
+Accurate local weights of panel `k` for the target `x0`: a vector of p² 2×2 blocks W[m],
+in the node order of `panel_nodes(ad,k)`, such that ∫_panel K(x0 − y) μ(y) dA ≈ Σ_m W[m] μ̃_m.
 `K` is K(r) or K(i, r) (then called with i = `itarg`). `on`: `(s0,t0)` if x0 = x(s0,t0) lies
 on the panel, `nothing` if it does not, `:auto` to detect it.
 """

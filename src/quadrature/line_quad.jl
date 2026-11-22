@@ -189,7 +189,7 @@ line_near_lists(lq::LineQuad, targets::AbstractVector{Vec2}) =
 """
     line_panel_weights!(W, K, x, P, lq[, ℓ, stack])
 
-Adaptive weights W[j] (2×2) with ∫_P K(x−y) ν(y) ds_y ≈ Σⱼ W[j] νⱼ, ν the degree p−1
+Adaptive 2×2 weights W[j] with ∫_P K(x−y) ν(y) ds_y ≈ Σⱼ W[j] νⱼ, ν the degree p−1
 interpolant of the nodal values on panel P. `K(r)::Mat2`, x must not lie on P (it may be
 arbitrarily close). Kernel-agnostic (log, 1/ρ, smooth).
 """
@@ -221,7 +221,7 @@ function line_panel_weights!(W::AbstractVector{Mat2}, K, x::Vec2, P::CurvePanel,
 end
 
 """
-Self-panel weights for G2: target = node i of panel k. W[j] (2×2) with
+Self-panel weights for G2: target = node i of panel k. 2×2 weights W[j] with
 ∫_{panel k} G2(xᵢ−y) ν(y) ds ≈ Σⱼ W[j] νⱼ.
 """
 function slp2d_self_panel_weights!(W::AbstractVector{Mat2}, lq::LineQuad, k::Int, i::Int; μ_2D::Real=1.0)

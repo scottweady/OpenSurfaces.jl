@@ -22,7 +22,7 @@
 The slots of a kernel's 2×2 form that its potential uses: (1, 1) a scalar kernel (slot [1, 1]; the default), (2, 1) a
 vector kernel (the first column), (2, 2) a tensor kernel. A kernel of your own that is not scalar declares it,
 `OpenSurfaces.kernel_shape(::MyKernel) = (2, 2)`; `Evaluator` probes the kernel once and throws if a kernel taken as
-scalar returns a 2×2 form with entries outside slot [1, 1] (a plain closure cannot declare a shape: wrap it in a
+scalar returns a 2×2 form with entries outside slot [1, 1]; a plain closure cannot declare a shape (wrap it in a
 type).
 """
 kernel_shape(::Stokeslet3D) = (2, 2)
@@ -807,6 +807,28 @@ function _to_unweighted(ad::AreaDisc, Iw::AbstractMatrix, g::AbstractVector{<:Re
     end
     out
 end
+
+"""
+    smooth_weights(ad::AreaDisc) -> w
+
+Quadrature weights for smooth functions sampled at the area nodes: ∫_Ω f dA ≈ Σᵢ wᵢ f(xᵢ), with the accuracy of the
+mesh's tensor rule. `ad.w` is the rule for edge-weighted densities (∫ f μ dA ≈ Σ f μ̃ w); for a smooth f on an edge
+panel, Σ ad.w f / wfac integrates f √(1+t) against the Jacobi weight and converges only algebraically. Here f is
+interpolated in t from the Gauss–Jacobi nodes to Gauss–Legendre nodes (as for `density = :smooth`) and integrated
+there; on unweighted panels w = ad.w.
+"""
+function smooth_weights(ad::AreaDisc)
+    ads, Iw, _ = _unweighted_copy(ad)
+    p = ad.p; p2 = p^2
+    w = copy(ads.w)
+    for (k, P) in enumerate(ad.panels)
+        P.weighted || continue
+        r = (k - 1) * p2 .+ (1:p2)
+        w[r] = vec(reshape(ads.w[r], p, p) * Iw)          # the transpose of `_to_unweighted`'s map, applied to ads.w
+    end
+    w
+end
+
 # vector densities: each component
 _to_unweighted(ad::AreaDisc, Iw::AbstractMatrix, g::AbstractVector{<:StaticVector{2}}) =
     Vec2.(_to_unweighted(ad, Iw, [v[1] for v in g]), _to_unweighted(ad, Iw, [v[2] for v in g]))

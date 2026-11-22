@@ -21,7 +21,7 @@
 # `SmoothConvolution`)
 const _NYQ_H = 20.0
 
-"""Radial functions tabulated as piecewise Chebyshev on [0, ρc] (N values per ρ; beyond ρc the last panel)."""
+"""Radial functions tabulated as piecewise Chebyshev on [0, ρc], N values per ρ (beyond ρc, the last panel)."""
 struct RadialTable{N}
     ρc::Float64
     hp::Float64

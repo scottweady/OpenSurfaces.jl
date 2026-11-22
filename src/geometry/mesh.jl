@@ -561,8 +561,8 @@ end
 """
     mesh_quality(ad; ng=2p)
 
-Per-panel Jacobian ratio min J / max J and aspect ratio max σ₁/σ₂ of [∂ₛx ∂ₜx] (both sampled
-on an ng×ng Chebyshev grid including the panel edges), and panel diameters. Returns a
+Per-panel Jacobian ratio min J / max J and aspect ratio max σ₁/σ₂ of [∂ₛx ∂ₜx], both sampled
+on an ng×ng Chebyshev grid including the panel edges, and panel diameters. Returns a
 NamedTuple with summary statistics (`jratio_min`, `aspect_max`, ...), counts, and the
 per-panel arrays `jratio`, `aspect`, `diam`.
 """

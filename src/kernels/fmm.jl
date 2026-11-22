@@ -35,7 +35,7 @@
 # Interleaved layout helpers
 # ---------------------------------------------------------------------------------------
 
-"""Interleave a vector of Vec2 into [v₁₁, v₁₂, v₂₁, v₂₂, …] (length 2N)."""
+"""Interleave a vector of Vec2 into [v₁₁, v₁₂, v₂₁, v₂₂, …], of length 2N."""
 interleave(v::AbstractVector{Vec2}) = collect(reinterpret(Float64, v))
 
 """Inverse of `interleave`: length-2N Float64 vector → Vector{Vec2}."""

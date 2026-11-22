@@ -51,6 +51,7 @@ panel_diameter
 panel_center
 panel_interp_matrix
 interpolate_nodal
+smooth_weights
 ```
 
 ### Discretizations, drops and curves
@@ -112,6 +113,14 @@ RadialTable
 cached_kernel
 ```
 
+### Log-singular radial kernels
+
+```@docs
+LogSplitKernel
+log_split
+kernel_value
+```
+
 ## Fast sums
 
 ```@docs
@@ -171,6 +180,7 @@ panel_preimage
 
 ```@docs
 Evaluator
+ComplexEvaluator
 kernel_shape
 evaluator_matrix
 local_blocks
