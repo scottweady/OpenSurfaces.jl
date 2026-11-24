@@ -28,7 +28,7 @@ const SETUP = quote
     σ = [x[1] for x in bd.x]                              # densities at the boundary nodes
     ν = [Vec2(-x[2], x[1]) for x in bd.x]
     pts = [0.5 * Vec2(cos(t), sin(t)) for t in range(0, 2π; length=41)[1:40]]
-    bds, ads, _ = build_mesh(discretize_curve(disc, 6; tol=1e-4), 6; edge_layers=1)
+    bds, ads, _ = build_mesh(discretize_curve(disc, 6; tol=1e-4), 6)
     Fs = [Vec2(x[2], 1 - x[1]^2) for x in ads.x]
 end
 
@@ -125,10 +125,14 @@ const SETTINGS = [
                bd2, ad2, _ = build_mesh(cs, 8)
                ndrops(ad2); drop_panels(ad2, 2); drop_nodes(ad2, 2); panel_drop(ad2); node_drop(ad2); drop_curves(bd2, 2)
                Evaluator(Stokeslet3D(), ad2)([Vec2(1, 0) for _ in ad2.x]) end)),
-    (id="layers", label="One edge layer", group="Geometry", base=false, parent="stokes3d", schemes=ALL,
-     about="build_mesh(…; edge_layers = 1): one weighted layer on Γ instead of three graded ones, and an apply",
-     run=:(let (bd2, ad2, _) = build_mesh(pans, 8; edge_layers=1)
-               Evaluator(Stokeslet3D(), ad2)([Vec2(1, 0) for _ in ad2.x]) end)),
+    (id="edgeweight", label="Tangential edge weight", group="Geometry", base=false, parent="stokes3d", schemes=ALL,
+     about="build_mesh(…; tw): ψ(d/ℓ) on the tangential component of the edge density (TangentialEdgeWeight, with_scale), and an apply",
+     run=:(let tc = [cos(π * j / 15) for j in 0:15]
+               tw = TangentialEdgeWeight(1.0, 1e-8, tc, [1 / (1 + 1e-8 * 2.0^(k - 1) * (1.5 + t / 2)) for t in tc, k in 1:53];
+                                         c1=0, c2=-1, cinf=1, αinf=1)
+               (bd2, ad2, _) = build_mesh(pans, 8; tw=with_scale(tw, 0.5))
+               F = [Vec2(1, 0) for _ in ad2.x]; source_strengths(ad2, F); point_density(ad2, F)
+               Evaluator(Stokeslet3D(), ad2)(F) end)),
     (id="coarse", label="Coarse interior", group="Geometry", base=false, parent="stokes3d", schemes=ALL,
      about="build_mesh(…; coarse_interior = true): every other inner vertex of the edge strip dropped from the interior mesh, and an apply",
      run=:(let (bd2, ad2, _) = build_mesh(pans, 8; coarse_interior=true)

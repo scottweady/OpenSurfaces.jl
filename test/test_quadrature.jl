@@ -178,7 +178,7 @@ const VERBOSE = false
             @test err < 5e-10                     # max 3.7e-11
         end
     end
-    @printf("single panels (straight, curved, graded layer, interior), all targets: max rel. error %.1e\n", worst)
+    @printf("single panels (straight, curved, thin, interior), all targets: max rel. error %.1e\n", worst)
 end
 
 # the polar rule's t-lines evaluate B, B′ and (B(s) − B(s0))/Δ from B and T expanded in Δ = s − s0 at the apex

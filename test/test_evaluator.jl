@@ -15,7 +15,7 @@ direct(K, src; kw...) = Evaluator(K, src; fast=:direct, kw...)
     # the curve at the default tol (11.8k area nodes; 28.5k at 1e-10): this checks the evaluator's paths against the
     # same sum done directly, and the accuracy of the fast sums themselves is test_kernels.jl's
     pans = discretize_curve(θ -> (1 + 0.2cos(3θ)) * Vec2(cos(θ), sin(θ)), p; tol=1e-6)
-    bd, ad, _ = build_mesh(pans, p; edge_layers=2)
+    bd, ad, _ = build_mesh(pans, p)
     g = [sin(x[1]) + x[2]^2 for x in ad.x]; F = [Vec2(cos(x[2]), x[1]) for x in ad.x]; σ = [cos(2atan(x[2], x[1])) for x in bd.x]
     pts = [Vec2(0.9cos(t), 0.9sin(t)) for t in range(0, 2π; length=50)]
     e = Dict{String,Float64}()
@@ -283,7 +283,7 @@ end
 
 @testset "several kernels from one correction pass: the same evaluators as one at a time" begin
     tol = 1e-6; p = 10
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.8sin(θ)), p; tol=1e-4), p; edge_layers=2)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.8sin(θ)), p; tol=1e-4), p)
     g = [1 + 0.3sin(2x[1]) * cos(x[2]) for x in ad.x]
     # remainders: the 3D Laplace kernel at depth 0.3, the bilaplacian gradient at depth H (test_volume.jl)
     RL = SymbolKernel(k -> tanh(0.3k) / (2k); base=LaplaceKernel3D(), scale=0.3, outputs=(:value,),

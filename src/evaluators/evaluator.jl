@@ -448,7 +448,9 @@ function (E::Evaluator)(f::AbstractVector; eps::Real=E.eps)
         throw(ArgumentError("Evaluator: eps = $eps differs from the $(E.eps) this evaluator's " *
                             "$(E.far isa _LocalFar ? "local sum" : "Ewald plan") was built for; it cannot change per call"))
     f̃ = E.smooth === nothing ? f : _to_unweighted(E.smooth[1], E.smooth[2], f)
-    U = _far_apply(E.far, E, (E.up === nothing ? f̃ : upsample(E.up[1], E.up[2], f̃)) .* E.w, Float64(eps))
+    src = E.up !== nothing ? upsample(E.up[1], E.up[2], f̃) .* E.w :
+          (E.smooth === nothing && E.ad !== nothing && E.ad.tw !== nothing) ? source_strengths(E.ad, f̃) : f̃ .* E.w
+    U = _far_apply(E.far, E, src, Float64(eps))
     nout, nin = E.shape
     out = map(eachindex(E.trg)) do s
         nout == 1 ? U[s] .+ E.C[s] * f̃ : nin == 1 ? U[s] .+ deinterleave(E.C[s] * f̃) :
@@ -644,6 +646,12 @@ function _smooth_fill!(M, K, ::Val{tdep}, ::Val{nout}, ::Val{nin}, X, src, w, se
     M
 end
 
+# the source weights of the smooth sum: E.w, or the 2×2 weights `_source_weight` on a tangentially weighted disc
+# (stored density, no upsampling: the sources are its nodes; the corrections refuse other kernels than the 2×2 form)
+_fill_weights(E::Evaluator) =
+    (E.ad === nothing || E.ad.tw === nothing || E.smooth !== nothing || E.up !== nothing) ? E.w :
+    [_source_weight(E.ad, j) for j in eachindex(E.w)]
+
 # M += C over C's nonzeros (dense + sparse without a dense copy of C)
 function _add_sparse!(M::Matrix{Float64}, C::SparseMatrixCSC)
     rv = rowvals(C); nz = nonzeros(C)
@@ -695,7 +703,8 @@ function evaluator_matrix(E::Evaluator)
     length(E.trg) == 1 || throw(ArgumentError("evaluator_matrix: one target set"))
     X = E.trg[1]; nout, nin = E.shape
     K, self = _pair_kernel(E); tdep = hasmethod(K, Tuple{Int,Vec2})
-    S = _smooth_fill!(zeros(nout * length(X), nin * length(E.src)), K, Val(tdep), Val(nout), Val(nin), X, E.src, E.w, self)
+    S = _smooth_fill!(zeros(nout * length(X), nin * length(E.src)), K, Val(tdep), Val(nout), Val(nin), X, E.src,
+                      _fill_weights(E), self)
     T = _source_map(E)
     T === nothing && return _add_sparse!(S, E.C[1])
     E.up === nothing ? _add_sparse!(S, E.C[1]) * T : _add_sparse!(S * T, E.C[1])
@@ -704,9 +713,8 @@ end
 """
     panel_groups(ad; group=true) -> Vector{Vector{Int}}
 
-Groups of area panels for block preconditioners: each edge column (the panels over one boundary panel: the weighted
-layer and the graded layers above it, thin and strongly coupled) and each interior panel alone; `group = false`: one
-group per panel.
+Groups of area panels for block preconditioners: the panels over each boundary panel (its edge quad) and each interior
+panel alone; `group = false`: one group per panel.
 """
 function panel_groups(ad::AreaDisc; group::Bool=true)
     group || return [[k] for k in 1:npanels(ad)]
@@ -736,13 +744,13 @@ function local_blocks(E::Evaluator, groups)
                               "scalar or tensor kernel, no upsampling"))
     ad = E.ad; p2 = ad.p^2; X = E.trg[1]; d = E.shape[1]
     K, self = _pair_kernel(E); tdep = hasmethod(K, Tuple{Int,Vec2})
-    T = _source_map(E)
+    T = _source_map(E); w = _fill_weights(E)
     idx = Vector{Vector{Int}}(undef, length(groups)); blocks = Vector{Matrix{Float64}}(undef, length(groups))
     Threads.@threads :dynamic for g in eachindex(groups)
         nodes = reduce(vcat, [collect((k - 1) * p2 + 1:k * p2) for k in groups[g]])
         I_ = d == 1 ? nodes : reduce(vcat, [[2i - 1, 2i] for i in nodes])
         B = zeros(length(I_), length(I_))
-        _smooth_fill!(B, K, Val(tdep), Val(d), Val(d), X[nodes], E.src[nodes], E.w[nodes], self, nodes)
+        _smooth_fill!(B, K, Val(tdep), Val(d), Val(d), X[nodes], E.src[nodes], w[nodes], self, nodes)
         _add_sparse!(B, E.C[1][I_, I_])
         idx[g] = I_; blocks[g] = T === nothing ? B : B * Matrix(T[I_, I_])
     end

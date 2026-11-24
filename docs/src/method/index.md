@@ -20,7 +20,7 @@ u = \underbrace{\textstyle\sum_{j \ne i} K(x_i - y_j)\, w_j\, \tilde\mu_j}_{\tex
 `Evaluator` holds the pieces: the fast sum, chosen by the kernel's type; the corrections, built once; the
 bookkeeping of targets and density forms. Each piece has its own page:
 
-1. [Geometry](@ref method-geometry): boundary panels from a parametrization, and the area mesh with its graded edge layer, where a
+1. [Geometry](@ref method-geometry): boundary panels from a parametrization, and the area mesh with its edge layer, where a
    density's ``d^{-1/2}`` edge singularity goes into the weights.
 2. [Quadrature](@ref method-quadrature): the local corrections, for area sources (polar rules for targets on a panel, adaptive
    subdivision for targets near it) and line sources (log product rules on ``\Gamma``, adaptive near it).

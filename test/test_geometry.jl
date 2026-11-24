@@ -1,5 +1,5 @@
 # Geometry: the Gauss–Legendre and Gauss–Jacobi panel rules (src/geometry/panels.jl), boundary panels
-# (src/geometry/boundary.jl), area meshes with graded edge layers
+# (src/geometry/boundary.jl), area meshes (one weighted edge quad per boundary panel)
 # (src/geometry/mesh.jl) with and without holes, several drops. Exact moments, areas,
 # second moments and perimeters; coverage of the domain by the panels exactly once; layout of the
 # edge columns; rejection of overlapping or wrongly oriented curves.
@@ -63,9 +63,9 @@ function coverage(ad, bbs, x)
                 δ = hcat(xs, xt) \ (y - x)
                 st = st - δ
                 st = Vec2(clamp(st[1], -4.0, 4.0), clamp(st[2], -4.0, 4.0))
-                # also stop on a rounding-level residual: on the thin graded edge layers the
-                # parameter step stalls above 1e-13 (|∂x/∂t| is small), which made random
-                # points in those layers count as uncovered now and then
+                # also stop on a rounding-level residual: on thin panels (the graded edge layers
+                # before 2026-11-23) the parameter step stalls above 1e-13 (|∂x/∂t| is small),
+                # which made random points in them count as uncovered now and then
                 if norm(δ) < 1e-13 || norm(y - x) < 1e-14 * (1 + norm(x))
                     conv = true; break
                 end
@@ -132,12 +132,8 @@ end
             @test abs(sum(bd.w) - Pex) < 1e-11 * Pex
             # edge quads: first N panels, in boundary order, on the boundary curve
             @test all(ad.panels[k].weighted && ad.panels[k].bpanel == k && ad.panels[k].B == panels[k].c for k in 1:N)
-            nl = info.edge_layers
-            # graded layers: panel N + (j−2)N + k sits over boundary panel k and continues the column
-            @test all(!ad.panels[N+(j-2)*N+k].weighted && ad.panels[N+(j-2)*N+k].bpanel == k for j in 2:nl, k in 1:N)
-            @test all(ad.panels[N+(j-2)*N+k].B == ad.panels[j == 2 ? k : N+(j-3)*N+k].T for j in 2:nl, k in 1:N)
-            @test all(!P.weighted && P.bpanel == 0 for P in ad.panels[N*nl+1:end])
-            @test length(ad.panels) == N * nl + info.ninterior
+            @test all(!P.weighted && P.bpanel == 0 for P in ad.panels[N+1:end])
+            @test length(ad.panels) == N + info.ninterior
             # area: plain GL rule on J, against the exact area of γ
             Am = mesh_integral(x -> 1.0, ad, p)
             @test abs(Am - Aex) < 1e-10 * max(1, Aex)
@@ -152,9 +148,8 @@ end
             @test all(ad.J .> 0)
             @test q.J_min > 0
             @test q.jratio_min > 0.05
-            # interior < 12; graded edge layers are thinner by σ^{L−1} by design
             @test q.aspect_max_interior < 12
-            @test q.aspect_max_edge < 12 / info.edge_grading^(info.edge_layers - 1)
+            @test q.aspect_max_edge < 12
             # panel centers inside Ω
             poly = [γ(θ) for θ in range(0, 2π, length = 20_001)[1:end-1]]
             @test all(point_in_polygon(panel_center(P), poly) for P in ad.panels)
@@ -272,11 +267,11 @@ len(pans) = sum(panel_length(P) for P in pans)
         @test film_drops(o) == [[o]] && film_drops(o; holes=[h]) == [[o, h]] && film_drops([a, b]) == [[a], [b]]
         @test film_drops([[o, h], [b]]) == [[o, h], [b]]
         @test_throws ErrorException film_drops([a, b]; holes=[h])
-        m1 = build_mesh(film_drops(o), p; edge_layers=2)
+        m1 = build_mesh(film_drops(o), p)
         @test ndrops(m1[1]) == 1 && ndrops(m1[2]) == 1
-        @test same(build_mesh(o, p; edge_layers=2), m1)
-        @test same(build_mesh(o, p; holes=[h], edge_layers=2), build_mesh(film_drops(o; holes=[h]), p; edge_layers=2))
-        @test same(build_mesh([a, b], p; edge_layers=2), build_mesh(film_drops([a, b]), p; edge_layers=2))
+        @test same(build_mesh(o, p), m1)
+        @test same(build_mesh(o, p; holes=[h]), build_mesh(film_drops(o; holes=[h]), p))
+        @test same(build_mesh([a, b], p), build_mesh(film_drops([a, b]), p))
         # several drops, one with a hole
         d2 = [discretize_curve(θ -> Vec2(5 + cos(θ), sin(θ)), p; tol=1e-12)]
         bd, ad, _ = build_mesh([[o, h], d2], p)
@@ -288,7 +283,7 @@ len(pans) = sum(panel_length(P) for P in pans)
         @testset "two drops, gap $g" begin
             c = 0.95 + g / 2   # facing points have r = 0.95
             curves = [discretize_curve(drop(Vec2(-c, 0), π), p; tol=1e-12), discretize_curve(drop(Vec2(c, 0), 0.0), p; tol=1e-12)]
-            bd, ad, infos = build_mesh(curves, p; edge_layers=2)
+            bd, ad, infos = build_mesh(curves, p)
             @test ndrops(bd) == 2 && ndrops(ad) == 2 && length(infos) == 2
             nd = node_drop(ad); pd = panel_drop(bd)
             for i in 1:2
@@ -296,7 +291,7 @@ len(pans) = sum(panel_length(P) for P in pans)
                 @test all(x -> sign(x[1]) == (i == 1 ? -1 : 1), ad.x[drop_nodes(ad, i)])
                 @test all(x -> sign(x[1]) == (i == 1 ? -1 : 1), bd.x[drop_nodes(bd, i)])
                 # drop i's mesh is exactly the mesh of its curve alone
-                bdi, adi, _ = build_mesh(curves[i], p; edge_layers=2)
+                bdi, adi, _ = build_mesh(curves[i], p)
                 @test ad.x[drop_nodes(ad, i)] == adi.x && ad.w[drop_nodes(ad, i)] == adi.w
                 @test bd.x[drop_nodes(bd, i)] == bdi.x
                 # area: a constant is not exact under the (1+t)^{-1/2} edge rule, hence the loose tolerance
@@ -329,9 +324,9 @@ end
     bint(pans, m, n) = sum(sum(begin
         g, dg = curve_eval(P, s); g[1]^(m + 1) * g[2]^n / (m + 1) * dg[2] * ws
     end for (s, ws) in zip(xg, wg)) for P in pans)
-    for (γ, p, el) in ((θ -> Vec2(1.2cos(θ), 0.8sin(θ)), 8, 1), (θ -> (1 + 0.2cos(3θ)) * Vec2(cos(θ), sin(θ)), 10, 3))
+    for (γ, p) in ((θ -> Vec2(1.2cos(θ), 0.8sin(θ)), 8), (θ -> (1 + 0.2cos(3θ)) * Vec2(cos(θ), sin(θ)), 10))
         pans = discretize_curve(γ, p)
-        _, ad, _ = build_mesh(pans, p; edge_layers=el)
+        _, ad, _ = build_mesh(pans, p)
         w = smooth_weights(ad)
         @test length(w) == length(ad)
         errs = Float64[]; naive = Float64[]

@@ -54,6 +54,7 @@ quadrature weight of a node is ``w = w_s w_t J``. `build_mesh(panels, p)` builds
 h_k = \min\big(\text{strip\_factor} \cdot \min(L_{k-1}, L_k),\ \text{thick\_factor} \cdot \mathrm{lfs}(v_k)\big),
 ```
 
+(defaults 0.25 and 0.35; the thin strip matters for the tangential weight when ``\ell`` is small against the panels),
 at least 1.5 times the inward bulge of the adjacent panels beyond their chords, and is then shrunk locally until
 every edge panel has ``\min J > \text{jtol} \cdot \max J``, no top segment collapses, and the inner polygon
 ``W = (w_1, \dots, w_N)`` is simple, does not cross ``\Gamma`` and keeps a clearance from its other parts. These
@@ -72,17 +73,31 @@ with ``\tilde\mu`` smooth: the nodes store ``\tilde\mu``, the ``t``-rule is the 
 ``(1 + t)^{-1/2}`` (from the ``2p``-point Gauss–Legendre rule by ``t = 2\sigma^2 - 1``), and its weight is part of
 ``w``. These panels are *weighted*; `ad.wfac` is ``(1 + t)^{-1/2}`` on them and 1 elsewhere.
 
-**Graded layers.** With `edge_layers = L > 1` (default 3) each edge panel is split in ``t`` into ``L`` layers, with
-interfaces at ``(1 + t)/2 = \sigma^{L-1}, \dots, \sigma`` (``\sigma`` = `edge_grading`, default 0.2), geometrically
-graded toward ``\Gamma``. Only the layer on ``\Gamma`` is weighted. The layers resolve the ``d^{1/2}\log d`` terms
-of a density that is bounded at the edge; a ``d^{-1/2}`` density is better served by one layer
-([Limits](@ref "Graded layers and edge-singular densities")). All the layers over boundary panel ``k`` form
-its *edge column* (`bpanel = k`).
+**The tangential weight.** The tangential component of a vector density can have, besides ``d^{-1/2}``, a
+``d^{1/2}\log d`` term (the force density of a viscous film driven along its edge), which ``(1 + t)^{-1/2}`` times a
+polynomial represents only algebraically. `build_mesh(…; tw)`, with `tw` a `TangentialEdgeWeight` (a table of a
+profile ``\psi(x)``, ``\psi(0) = 1``, at the scale ``\ell`` set by `with_scale(tw, ℓ)`), puts that term in the weight:
+
+```math
+\mu = (1 + t)^{-1/2}\left[(\tilde\mu\cdot n)\,n + \psi(d/\ell)\,(\tilde\mu\cdot\tau)\,\tau\right],
+\qquad d = \tfrac{1 + t}{2}\,h(s),
+```
+
+``\tau`` the unit tangent of ``\Gamma`` at the column, ``n \perp \tau``, ``h(s)`` the height of the edge panel normal
+to ``\Gamma``. The tangential smooth weights (`ad.wt`) integrate ``(1 + t)^{-1/2}\psi`` against the Lagrange basis;
+`source_strengths(ad, μ̃)` gives the far-field sources and `point_density(ad, μ̃)` the values of ``\mu`` at the nodes.
+The weight applies to the 2×2 (tensor) form of the corrections only, without upsampling; scalar kernels on such a
+disc are refused, and `density = :smooth` (an unweighted copy of the mesh) does not see it
+([Limits](@ref "The tangential edge weight")).
+
+The edge panel over boundary panel ``k`` has `bpanel = k`.
 
 **The interior.** The polygon ``W`` is meshed by Gmsh (Delaunay, with the target edge length
 ``f(x) = \min(\text{interior\_size}, \min_k(\text{size\_factor}\,\ell_k + \text{grading}\,|x - w_k|))``,
-``\ell_k`` the length of the edges of ``W`` at ``w_k``) and recombined into quadrilaterals (Blossom matching);
-leftover triangles and non-convex quadrilaterals are split into three quadrilaterals each. With
+``\ell_k`` the length of the edges of ``W`` at ``w_k``; defaults size_factor 0.5, grading 0.6) and recombined into
+quadrilaterals (Blossom matching); leftover triangles and non-convex quadrilaterals are split into three
+quadrilaterals each. The small size next to ``W`` and the fast grading keep these leftovers rare: a row of interior
+nodes close to ``W`` lets the boundary triangles pair into quadrilaterals. With
 `coarse_interior = true` every other vertex of ``W`` is moved onto the segment of its neighbors, so the interior
 has half as many boundary edges and coarser panels next to the strip (non-conforming there, still an exact tiling).
 

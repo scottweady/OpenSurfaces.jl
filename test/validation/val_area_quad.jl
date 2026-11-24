@@ -1,9 +1,9 @@
 # Validation (convergence) for src/quadrature/area_quad.jl, the sweeps behind the regression test
 # test_quadrature.jl:
-#   1. single unweighted panels (straight, curved, a graded-layer and an interior panel of a star mesh) vs
+#   1. single unweighted panels (straight, curved, a thin and an interior panel of a star mesh) vs
 #      the exact integral by the divergence theorem (four scalar kernels, all target categories), p = 4…12
 #   2. pure quadrature error (straight panel, exactly representable density, p = 10) at tol 1e-10, 1e-12
-#   3. all self nodes of the straight and the graded-layer panel vs the exact integral (p = 8)
+#   3. all self nodes of the straight and the thin panel vs the exact integral (p = 8)
 #   4. global disk tests at p = 8, 10, 12 (the weighted edge layer, against closed forms)
 #   AREA_QUAD_TIMING=1: also the correction assembly time on 16² and 45² panel grids.
 #   run by run_all.jl (from the package root; `push!(ARGS, "area_quad")` before its include runs this file only)
@@ -58,7 +58,7 @@ end
     flush(stdout)
 end
 
-# self targets at all nodes of the straight panel (exact density) and of a graded-layer panel
+# self targets at all nodes of the straight panel (exact density) and of the thin panel
 @testset "all self nodes vs the exact integral (p = 8)" begin
     p = 8
     for (name, P) in test_panels[[1, 3]]

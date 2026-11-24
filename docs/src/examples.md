@@ -33,9 +33,6 @@ is within 1.7e-5, 2.0e-6, 2.1e-7 and the charge within 9.3e-10, 4.2e-11, 5.0e-12
 ``F = 16/3`` (``32\mu_f a U/3`` for a disc moving edgewise in an unbounded fluid of viscosity ``\mu_f = 1/2``).
 The traction is within 2.1e-5, 3.0e-6, 3.0e-7 and the drag within 6.1e-10, 2.8e-11, 3.3e-12 at p = 8, 10, 12.
 
-Both use one edge layer (`edge_layers = 1`): a ``d^{-1/2}`` density continues into the graded layers, which are not
-weighted ([Limits](@ref "Graded layers and edge-singular densities")).
-
 ## Pointwise errors
 
 ![Pointwise errors of the single layer on an ellipse: a map, against the distance to the edge, and against tol](assets/pointwise-light.png)

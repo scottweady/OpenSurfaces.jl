@@ -9,7 +9,7 @@ using SpecialFunctions: gamma, ellipe
     λ(l, m) = gamma((l + m) / 2 + 0.5) / gamma((l + m) / 2 + 1) *
               gamma((l - m) / 2 + 0.5) / gamma((l - m) / 2 + 1)
     pans = discretize_curve(θ -> Vec2(cos(θ), sin(θ)), 10; tol=1e-6)
-    _, ad, _ = build_mesh(pans, 10; edge_layers=2)
+    _, ad, _ = build_mesh(pans, 10)
     L = SingleLayer3D(ad; tol=1e-7, eps=1e-7)
     r = norm.(ad.x); ω = sqrt.(max.(1 .- r .^ 2, 0.0))
     e1 = maximum(abs.(single_layer(L, ones(length(ad))) .- ellipe.(r .^ 2) ./ π))

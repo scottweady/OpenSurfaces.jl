@@ -282,8 +282,10 @@ Base.length(d::BoundaryDisc) = length(d.x)
 "The indices of the nodes of panel `k` (p of them on Γ, p² on an area panel)."
 panel_nodes(d::BoundaryDisc, k::Int) = (k-1)*d.p+1:k*d.p
 
+include("edge_weight.jl")
+
 """
-    AreaDisc(panels, p; pstart)
+    AreaDisc(panels, p; pstart, tw=nothing)
 
 The area mesh of Ω: ruled `Panel`s with a p×p tensor grid of nodes each (s index fastest; panel k owns
 `panel_nodes(ad, k)`), the nodes `x`, their parameters `st`, Jacobians `J` and quadrature weights `w` = wₛ wₜ J. On a
@@ -303,9 +305,18 @@ struct AreaDisc
     J::Vector{Float64}            # Jacobian at each node
     wfac::Vector{Float64}         # μ = μ̃ * wfac  ((1+t)^{-1/2} on weighted panels, else 1)
     pstart::Vector{Int}           # drop i owns panels pstart[i]:pstart[i+1]-1
+    # tangential edge weight (edge_weight.jl; nothing: none). On weighted panels: wt the smooth weight of the
+    # tangential component, etan the unit tangent of Γ at the column (zero elsewhere), psi = ψ(d/ℓ) at the node
+    tw::Union{Nothing,EdgeWeight}
+    wt::Vector{Float64}
+    etan::Vector{Vec2}
+    psi::Vector{Float64}
 end
+AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart) =
+    AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart, nothing, w, Vec2[], Float64[])
 
-function AreaDisc(panels::Vector{Panel}, p::Int; pstart::Vector{Int}=[1, length(panels) + 1])
+function AreaDisc(panels::Vector{Panel}, p::Int; pstart::Vector{Int}=[1, length(panels) + 1],
+                  tw::Union{Nothing,EdgeWeight}=nothing)
     rs = gl_rule(p); rt = gl_rule(p); rtw = gj_rule(p)
     N = length(panels) * p^2
     x = Vector{Vec2}(undef, N); w = zeros(N); st = Vector{Vec2}(undef, N)
@@ -323,7 +334,24 @@ function AreaDisc(panels::Vector{Panel}, p::Int; pstart::Vector{Int}=[1, length(
         end
     end
     _check_pstart(pstart, length(panels))
-    AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart)
+    tw === nothing && return AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart)
+    wt = copy(w); etan = fill(zero(Vec2), N); psi = ones(N)
+    for (k, P) in enumerate(panels)
+        P.weighted || continue
+        for i in 1:p
+            s = rs.x[i]
+            b, db = legendre_eval(P.B, s); u = legendre_eval(P.T, s)[1]
+            e, h = _edge_frame(db, u - b)
+            ω = _tangential_tweights(tw, rtw, h)
+            for j in 1:p
+                idx = (k - 1) * p^2 + i + (j - 1) * p
+                wt[idx] = rs.w[i] * ω[j] * J[idx]
+                etan[idx] = e
+                psi[idx] = edge_psi(tw, (1 + rtw.x[j]) / 2 * h / tw.ℓ)
+            end
+        end
+    end
+    AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart, tw, wt, etan, psi)
 end
 
 npanels(d::AreaDisc) = length(d.panels)

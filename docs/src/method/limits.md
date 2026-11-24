@@ -11,13 +11,15 @@ The weight ``(1 + t)^{-1/2}`` of the edge layer is the singularity of a first-ki
 ``\Gamma`` should be smooth: at a corner the density's singularity has another exponent, which the weight does not
 represent, and `discretize_curve` refines toward the corner (up to `maxpanels`) without resolving it.
 
-## Graded layers and edge-singular densities
+## The tangential edge weight
 
-The graded layers (`edge_layers > 1`) resolve the ``d^{1/2}\log d`` terms of a density that is bounded at the edge.
-A density with the ``d^{-1/2}`` singularity of a first-kind equation is weighted only on the first, thin layer, and
-continues into the unweighted layers above it, where the plain rule does not represent it. For such densities use
-one layer: the charged disc at p = 10 is within 1.9e-10 near the edge (``d < 0.05``) with `edge_layers = 1`, and
-2.8e-5 with the default 3 (its total charge within 4.2e-11 and 3.4e-9).
+The edge weight ``(1 + t)^{-1/2}`` represents ``d^{-1/2}`` times a smooth function. Terms such as
+``d^{1/2}\log d`` in a density converge only algebraically in the panel size (about ``h``). For the tangential
+component of a vector density, a `TangentialEdgeWeight` whose profile carries the term with the right coefficient
+removes it ([Geometry](@ref method-geometry)); the profile is the caller's (OpenSurfaces knows no model). Its costs:
+the tangential smooth weights are exact to degree ``p - 1`` only (not ``2p - 1``), so the weighted panels get a larger
+near zone (the radius for ``\rho^2`` instead of ``\rho``); and it needs the 2×2 form of the corrections without
+upsampling. Terms of higher order that the profile does not carry (e.g. ``d^{3/2}\log d``) remain.
 
 ## Densities: stored or smooth
 

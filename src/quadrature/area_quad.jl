@@ -183,7 +183,10 @@ mutable struct _AQWork{V}
     tq::Vector{Float64}          # 3 × n: Legendre polynomials in Δ (recurrence buffers)
     tn::Int
     lpre::Vector{Float64}        # polar lines: prefix/suffix products of `_lag_cols!` (grown as needed)
+    twon::Bool                   # current panel carries the edge weight (edge_weight.jl)
+    tw::EdgeWeight
 end
+const _NO_TW = TangentialEdgeWeight(1.0, 1.0, [0.0, 1.0], zeros(2, 1); c1=0, c2=0, cinf=1, αinf=0)
 
 _AQWork(p::Int, qmax::Int) = _AQWork{SVector{4,Float64}}(p, qmax)
 function _AQWork{V}(p::Int, qmax::Int) where {V}
@@ -191,7 +194,7 @@ function _AQWork{V}(p::Int, qmax::Int) where {V}
                Float64[], Float64[], Float64[], NTuple{2,Float64}[], ComplexF64[], NTuple{5,Float64}[],
                zeros(p, qmax), zeros(V, qmax), zeros(V, p * qmax), zeros(qmax * p),
                V[], Float64[], Vector{NTuple{4,Vec2}}(undef, qmax), zeros(qmax), 0,
-               Vec2[], Vec2[], Vec2[], Vec2[], Vec2[], Float64[], 0, Float64[])
+               Vec2[], Vec2[], Vec2[], Vec2[], Vec2[], Float64[], 0, Float64[], false, _NO_TW)
 end
 
 # A kernel value times the weight c, as the accumulated type V: the 2×2 form's column-major entries (the kernel
@@ -202,6 +205,21 @@ end
 end
 @inline _kv(::Type{SVector{M,Float64}}, K::SVector{M,Float64}, c::Float64) where {M} = K * c
 @inline _kv(::Type{SVector{4,Float64}}, K::SVector{4,Float64}, c::Float64) = K * c
+
+# The kernel times the edge weight at a point of a weighted panel: c K (I + (ψ − 1) τ τᵀ) (tangential) or c ψ K
+# (scalar), with τ, h from B′(s) and T(s) − B(s) and ψ = ψ((1 + t) h / (2ℓ)) (edge_weight.jl). The 2×2 form only.
+@inline function _kvψ(::Type{SVector{4,Float64}}, K, c::Float64, tw::EdgeWeight, dB::Vec2, TmB::Vec2,
+                      t::Float64)
+    e, h = _edge_frame(dB, TmB)
+    if tw.scalar
+        Kw = SMatrix{2,2,Float64,4}(K) * (c * edge_psi(tw, (1 + t) / 2 * h / tw.ℓ))
+        return SVector{4,Float64}(Kw[1], Kw[2], Kw[3], Kw[4])
+    end
+    ψm1 = edge_psi(tw, (1 + t) / 2 * h / tw.ℓ) - 1
+    M = SMatrix{2,2,Float64,4}(1 + ψm1 * e[1]^2, ψm1 * e[1] * e[2], ψm1 * e[1] * e[2], 1 + ψm1 * e[2]^2)
+    Kw = SMatrix{2,2,Float64,4}(K) * M * c
+    SVector{4,Float64}(Kw[1], Kw[2], Kw[3], Kw[4])
+end
 
 """A kernel of M scalar components (scalar, tuple or vector of length M) as K(i, r)::SVector{M,Float64}."""
 struct _Components{M,F}
@@ -420,7 +438,7 @@ function _sline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::
         r = -(0.5 * (1 - t) * Δs * DB + 0.5 * (1 + t) * Δs * DT + Δt * xt0)
         xs = 0.5 * (1 - t) * db + 0.5 * (1 + t) * du
         J = xs[1] * xt[2] - xs[2] * xt[1]
-        lk[m] = _kv(V, kern(it, r), wk.lw[m] * J)
+        lk[m] = wk.twon ? _kvψ(V, kern(it, r), wk.lw[m] * J, wk.tw, db, u - b, t) : _kv(V, kern(it, r), wk.lw[m] * J)
     end
     _lag_cols!(lL, rt, wk.lx, n, wk.lpre)
     _contract!(acc, lk, lL, n, p)
@@ -522,7 +540,15 @@ function _tline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::
         xt = muladd(Δs, xt, E[1])
         r = -(Δs * DC + rt0)
         J = xs[1] * xt[2] - xs[2] * xt[1]
-        lk[m] = _kv(V, kern(it, r), wk.lw[m] * J)
+        if wk.twon
+            dB = (nc - 1) * wk.tB[nc]
+            for j in nc-1:-1:2
+                dB = muladd(Δs, dB, (j - 1) * wk.tB[j])
+            end
+            lk[m] = _kvψ(V, kern(it, r), wk.lw[m] * J, wk.tw, dB, 2xt, tfix)
+        else
+            lk[m] = _kv(V, kern(it, r), wk.lw[m] * J)
+        end
     end
     _lag_cols!(lL, rs, wk.lx, n, wk.lpre)
     _contract!(acc, lk, lL, n, p)
@@ -783,13 +809,21 @@ function _box_tensor!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F,
         end
     end
     gjb = P.weighted && t1 <= -1.0
-    rtq = gjb ? opts.gj[q] : r
+    σb = gjb && wk.twon               # edge weight: Gauss–Legendre in σ = √((1+t)/2) (ψ has x log x at t = −1)
+    rtq = gjb && !σb ? opts.gj[q] : r
     ht = (t2 - t1) / 2; ct = (t2 + t1) / 2
+    σ2 = σb ? sqrt((t2 + 1) / 2) : 0.0
     W = wk.W; kb = wk.kb; tb = wk.tb; LT = wk.LT
     @inbounds for b in 1:q
         y = rtq.x[b]
-        t = ct + ht * y
-        wt = gjb ? sqrt(ht) * rtq.w[b] : ht * rtq.w[b]
+        if σb
+            σ = σ2 * (y + 1) / 2
+            t = -1 + 2σ^2
+            wt = sqrt(2.0) * σ2 * rtq.w[b]        # (1+t)^{-1/2} dt = 2√2 dσ, dσ = (σ2/2) dy
+        else
+            t = ct + ht * y
+            wt = gjb ? sqrt(ht) * rtq.w[b] : ht * rtq.w[b]
+        end
         if P.weighted && !gjb
             wt /= sqrt(1 + t)
         end
@@ -800,7 +834,8 @@ function _box_tensor!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F,
             xs = a1 * db + a2 * du
             xt = 0.5 * (uu - bb)
             J = xs[1] * xt[2] - xs[2] * xt[1]
-            kb[a] = _kv(V, kern(it, x0 - x), wk.bsw[a] * wt * J)
+            kb[a] = wk.twon ? _kvψ(V, kern(it, x0 - x), wk.bsw[a] * wt * J, wk.tw, db, uu - bb, t) :
+                              _kv(V, kern(it, x0 - x), wk.bsw[a] * wt * J)
         end
         # contract over s: accumulators in registers, two coefficients and two partial sums
         # at a time (independent FMA chains)
@@ -877,7 +912,19 @@ function _boxes!(wk::_AQWork, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::Int
             q = max(q, _qneed(xw + sqrt(xw^2 - 1), opts.qtol))
         end
         if (ok && q <= opts.qmax_box) || dep >= opts.maxdepth
-            _box_tensor!(wk, P, rs, rt, kern, it, x0, s1, s2, t1, t2, min(q, opts.qmax_box), opts)
+            if wk.twon && t1 <= -1.0
+                # tangential weight: geometric pieces towards Γ (ratio 4 in 1 + t), the innermost in σ
+                K = 4; a = t2 + 1
+                for k in K:-1:1
+                    lo = -1 + a * 4.0^(-k); hi = -1 + a * 4.0^(1 - k)
+                    xw = (lo + hi + 2) / (hi - lo)
+                    qk = min(max(q, _qneed(xw + sqrt(xw^2 - 1), opts.qtol)), opts.qmax_box)
+                    _box_tensor!(wk, P, rs, rt, kern, it, x0, s1, s2, lo, hi, qk, opts)
+                end
+                _box_tensor!(wk, P, rs, rt, kern, it, x0, s1, s2, -1.0, -1 + a * 4.0^(-K), min(max(q, 8), opts.qmax_box), opts)
+            else
+                _box_tensor!(wk, P, rs, rt, kern, it, x0, s1, s2, t1, t2, min(q, opts.qmax_box), opts)
+            end
         else
             ws = norm(panel_map(P, s2, tc)[1] - panel_map(P, s1, tc)[1])
             ht = norm(panel_map(P, sc, t2)[1] - panel_map(P, sc, t1)[1])
@@ -954,6 +1001,8 @@ function _local_weights!(wk::_AQWork{V}, ad::AreaDisc, k::Int, kern::F, it::Int,
                          opts::AreaQuadOpts, P::Panel=ad.panels[k]) where {F,V}
     fill!(wk.W, zero(V))
     rt = trule(ad, k)
+    wk.twon = ad.tw !== nothing && P.weighted
+    wk.twon && (wk.tw = ad.tw)
     if on === nothing
         _boxes!(wk, P, ad.rs, rt, kern, it, x0, opts)
     else
@@ -1175,6 +1224,8 @@ function area_correction(ad::AreaDisc, K; targets=nothing, target_info=nothing, 
     # (a new binding: reassigning the keyword would box it in the threaded closures below)
     qo = opts === nothing ? AreaQuadOpts(ad.p; tol=tol, near_factor=near_factor) : opts
     kern = _wrap_kernel(K)
+    ad.tw === nothing || (ncomp === nothing && upsampling === nothing) ||
+        throw(ArgumentError("area_correction: an edge weight needs the 2×2 form without upsampling"))
     selfmode = targets === nothing
     X = selfmode ? ad.x : collect(Vec2, targets)
     geo = _near_setup(ad, X, qo, selfmode, target_info, keep)
@@ -1203,6 +1254,15 @@ function _near_setup(ad::AreaDisc, X::Vector{Vec2}, qo::AreaQuadOpts, selfmode::
         crad[k] = r; diam[k] = panel_diameter(P)
     end
     nrad = qo.near_factor .* crad
+    if ad.tw !== nothing
+        # tangentially weighted panels: the smooth tangential weights are exact to degree p − 1 only (not 2p − 1), so
+        # the smooth rule needs ρ² where the Gauss rule needs ρ: near_factor = (1 + d)/√2, d = (ρ − 1/ρ)/2
+        d = sqrt(2) * qo.near_factor - 1; ρ = d + sqrt(d^2 + 1); ρw = ρ^2
+        nfw = (1 + (ρw - 1 / ρw) / 2) / sqrt(2)
+        for (k, P) in enumerate(ad.panels)
+            P.weighted && (nrad[k] = nfw * crad[k])
+        end
+    end
     tpan = [_trim_panel(P) for P in ad.panels]
     grid = _PanelGrid(cen, nrad)
     near = Vector{Vector{Int32}}(undef, Nt)
@@ -1263,7 +1323,8 @@ function _pair_weights!(wk::_AQWork{V}, ad::AreaDisc, kern::F, i::Int, x0::Vec2,
             j == jself && continue
             r = x0 - ad.x[j]
             if !(selfmode && j == i) && (r[1] != 0 || r[2] != 0)
-                W[ii, jj] -= _kv(V, kern(i, r), ad.w[j])
+                W[ii, jj] -= ad.tw === nothing ? _kv(V, kern(i, r), ad.w[j]) :
+                                               _kv(V, SMatrix{2,2,Float64,4}(kern(i, r)) * _source_weight(ad, j), 1.0)
             end
         end
     end

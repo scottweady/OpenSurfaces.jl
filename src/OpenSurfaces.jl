@@ -92,6 +92,7 @@ export LineQuad, line_near_lists, line_panel_weights!, line_correction, slp2d_co
        slp2d_traction_eval, log_product_weights, AreaUpsampling, upsample, area_correction, area_local_weights,
        AreaQuadOpts, boundary_target_info, panel_preimage
 # evaluators
+export EdgeWeight, TangentialEdgeWeight, ScalarEdgeWeight, edge_psi, with_scale, source_strengths, point_density
 export Evaluator, ComplexEvaluator, evaluator_matrix, smooth_weights, local_blocks, panel_groups, kernel_shape, VolumePotentials, volume_grad, volume_bgrad, volume_potential,
        SingleLayer3D, single_layer
 

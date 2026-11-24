@@ -148,7 +148,7 @@ t0 = time()
 conv = []; dens = []
 for p in (8, 10, 12)                                     # the settings of the example scripts
     local ad
-    _, ad, _ = build_mesh(discretize_curve(circle, p), p; edge_layers=1)
+    _, ad, _ = build_mesh(discretize_curve(circle, p), p)
     N = length(ad); ω = sqrt.(1 .- norm.(ad.x) .^ 2)
     σ̃ = evaluator_matrix(Evaluator(LaplaceKernel3D(), ad; fast=:direct, tol=1e-8)) \ ones(N)
     eσ = abs.(σ̃ .* ad.wfac .* ω .* (π / 4) .- 1)
@@ -180,7 +180,7 @@ dist(x) = 1 - sqrt((x[1] / a)^2 + (x[2] / b)^2)           # 1 − the elliptic r
 pts = [Vec2(a * r * cos(t), b * r * sin(t)) for r in (0.3, 0.9, 0.99, 1 - 1e-6) for t in range(0.1, 2π; length=40)]
 maprows = Any[]; distrows = Any[]; tolrows = Any[]
 for p in (8, 10, 12)
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(a * cos(θ), b * sin(θ)), p), p; edge_layers=1)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(a * cos(θ), b * sin(θ)), p), p)
     σ̃ = 1 ./ ωe.(ad.x) ./ ad.wfac
     for tol in 10.0 .^ (-3:-1:-11)
         uA, uΓ, uP = Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd, tol)(σ̃)

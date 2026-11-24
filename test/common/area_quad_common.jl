@@ -70,13 +70,21 @@ end
 const μphys = [(1.0, 0, 0), (0.3, 1, 0), (-0.2, 0, 1), (0.1, 1, 2), (0.05, 3, 0), (-0.07, 2, 2)]
 
 const _star_ad = let pans = discretize_curve(θ -> (1 + 0.3cos(5θ)) * Vec2(cos(θ), sin(θ)), 10; tol=1e-12)
-    build_mesh(pans, 10; edge_layers=3)[2]
+    build_mesh(pans, 10)[2]
 end
 _star_panel(f) = _star_ad.panels[findfirst(f, _star_ad.panels)]
+# a thin unweighted panel (aspect ratio ~50): the band 0.04 ≤ (1+t)/2 ≤ 0.2 of the star mesh's first edge quad (the
+# middle one of the graded edge layers that build_mesh made before 2026-11-23)
+function _thin_panel()
+    P = _star_panel(P -> P.weighted)
+    lev(z) = [(1 - z) * (i <= length(P.B) ? P.B[i] : zero(Vec2)) + z * (i <= length(P.T) ? P.T[i] : zero(Vec2))
+              for i in 1:max(length(P.B), length(P.T))]
+    Panel(lev(0.04), lev(0.2), false, P.bpanel)
+end
 test_panels = [
     ("straight", Panel(segment_coefs(Vec2(-0.5, -0.4), Vec2(0.6, -0.3)), segment_coefs(Vec2(-0.4, 0.5), Vec2(0.5, 0.6)), false, 0)),
     ("curved-skew", Panel(arc(-0.3, 0.5, 1.3, c=Vec2(-0.4, 0.0)), segment_coefs(Vec2(0.2, -0.05), Vec2(0.65, 0.65)), false, 0)),
-    ("graded layer", _star_panel(P -> !P.weighted && P.bpanel > 0)),          # star mesh, aspect ratio ~50
+    ("thin", _thin_panel()),                                                 # star mesh, aspect ratio ~50
     ("interior", _star_panel(P -> P.bpanel == 0)),
 ]
 

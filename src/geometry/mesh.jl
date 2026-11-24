@@ -5,7 +5,7 @@
 #
 # Layout of the area mesh:
 #   1. One layer of "edge quads", one per boundary panel and in the same order (edge quad k
-#      sits on boundary panel k, weighted = true, bpanel = k; graded layers above it, see `edge_layers`). Bottom B = the boundary panel
+#      sits on boundary panel k, weighted = true, bpanel = k). Bottom B = the boundary panel
 #      curve (t = -1 exactly on Γ), top T = straight segment between the inner vertices
 #      w_k = v_k − h_k n_k and w_{k+1}. The t-direction is transverse to Γ.
 #   2. The inner polygon W = (w_1, …, w_N) is meshed with straight-sided quads (weighted =
@@ -129,9 +129,9 @@ end
 # ---------------------------------------------------------------------------------------
 
 """
-    build_mesh(panels, p; strip_factor=0.5, thick_factor=0.35, interior_size=Inf,
-               size_factor=1.5, grading=0.5, jtol=0.05, shrink=0.8, clearance=0.5, maxfix=60,
-               gmsh_options=(), edge_layers=3, edge_grading=0.2, coarse_interior=false)  ->  (bd, ad, info)
+    build_mesh(panels, p; strip_factor=0.25, thick_factor=0.35, interior_size=Inf,
+               size_factor=0.5, grading=0.6, jtol=0.05, shrink=0.8, clearance=0.5, maxfix=60,
+               gmsh_options=(), coarse_interior=false, tw=nothing)  ->  (bd, ad, info)
 
 Build the boundary discretization `bd = BoundaryDisc(panels, p)` and the area discretization
 `ad::AreaDisc` of the domain enclosed by the counterclockwise panels.
@@ -142,7 +142,10 @@ width at boundary vertex v_k (start of panel k) is
     h_k = min( strip_factor × min(L_{k−1}, L_k),  thick_factor × lfs(v_k) )
 
 (L = panel lengths, lfs = interior local feature size from `local_feature_size`; thick_factor ≈ 0.35 keeps strips from
-opposite sides of a neck of half-width δ ≈ lfs apart), but at least 1.5× the inward bulge of
+opposite sides of a neck of half-width δ ≈ lfs apart). strip_factor = 0.25 (was 0.5): with the Φ_S tangential weight
+on the edge quads, a viscous film with ℓ = μ_2D/μ_3D small against the panels needs the thinner strip (ellipse
+1.5 × 0.75 at ℓ = 0.1: tangential edge velocity 2.7e-7 against 1.5e-6, star 5.6e-7 against 8.0e-7, same node count;
+no change at ℓ = 1; FloatingFilms studies/edgestrip/winslow_solve.jl). The h_k are at least 1.5× the inward bulge of
 the adjacent panels beyond their chords (so the top segment clears a concave bottom curve).
 h is then shrunk locally (×`shrink`, not below that bound) until every edge quad has
 min J > jtol × max J (checked at t = ±1 on a 3p-point Chebyshev grid in s; J is affine in t),
@@ -156,7 +159,13 @@ Interior: gmsh Delaunay triangulation of W with target edge length
 
 ℓ_k the mean W-edge length at w_k, recombined into quads by Blossom matching (W vertices kept as
 boundary nodes; for odd N one W edge gets a midpoint). Leftover triangles and non-convex quads
-(rare) are split into 3 quads each (centroid–edge midpoints). `gmsh_options` (name => value
+are split into 3 quads each (centroid–edge midpoints). size_factor = 0.5, grading = 0.6 (were 1.5, 0.5): a row of
+interior nodes close to W lets the boundary triangles pair into quads instead of fanning out from one interior node,
+and the faster grading recovers the size within a few rows. Over six test shapes (ellipse, star, chiral, dumbbell,
+growth, plate with a hole; strip_factor 0.25) the split triangles fall from 142 to 18 (none on the ellipse, chiral and
+dumbbell), with 7 % fewer nodes, none more than before on any shape, and the same quality (min J ratio 0.20, interior
+aspect ≤ 4.0); 0.45–0.55 × 0.55–0.6 behave alike, size_factor < 0.4 adds nodes, grading > 0.65 brings the leftovers
+back (FloatingFilms studies/edgestrip/mesh_param_sweep.jl). `gmsh_options` (name => value
 pairs) override gmsh options.
 
 Coarse interior (`coarse_interior = true`): every other inner vertex w_k (k even within each
@@ -169,26 +178,26 @@ curves' (a tiling check), the full polygon is used. A dumbbell-shaped domain at 
 nodes, same GMRES iterations and discretization error; the saving depends on gmsh's
 recombination (none for some meshes), hence off by default.
 
-Edge layers: with `edge_layers = L > 1` every edge quad is split in t into L layers with
-interfaces at (1+t)/2 = σ^{L−1}, …, σ (σ = `edge_grading`), i.e. geometrically graded toward Γ.
-Only the layer on Γ is weighted (panels 1..N); layer j ≥ 2 of edge quad k is panel N + (j−2)N + k
-(unweighted). All layers of edge quad k have bpanel = k (`panel_groups` groups them, and `local_blocks` gives
-an evaluator's dense block on each group, for a block-Jacobi preconditioner). The graded layers resolve the d^{1/2} log d edge terms (tangential forcing); default 3
-layers at σ = 0.2.
+Inner vertices: `inner` (one point per boundary vertex v_k, in the order of `panels` then `holes`) sets the strip's inner
+polygon W directly (depth |v_k − w_k| along v_k − w_k) in place of the normal offset; the same checks and repair apply.
+Experimental (studies/edgestrip/).
+
+Edge weight: every edge quad is one weighted panel (the (1+t)^{−1/2} Gauss–Jacobi rule in t). With `tw` (an
+`EdgeWeight`, e.g. `with_scale(table, ℓ)`) the density also carries a profile ψ(d/ℓ) (src/geometry/edge_weight.jl):
+a `TangentialEdgeWeight` on the tangential component of a vector density (the d^{1/2} log d edge term of a
+tangentially forced film, so one edge quad resolves it), a `ScalarEdgeWeight` on every component.
 
 `info` fields: h, W (inner vertices), lfs (interior lfs at boundary vertices), L (panel lengths), nedge,
-edge_layers, edge_grading,
 ninterior, nmerged (interior quads), nsplit (triangles split into 3 quads), ntriangles, tri_points,
 triangles, nsteiner_W (extra nodes on W), nfix (repair iterations), ndropped (inner vertices left out of
 the interior by `coarse_interior`), times (NamedTuple).
 """
 function build_mesh(panels::Vector{CurvePanel}, p::Int; holes::AbstractVector = Vector{CurvePanel}[],
-                    strip_factor::Real = 0.5, thick_factor::Real = 0.35,
-                    interior_size::Real = Inf, size_factor::Real = 1.5, grading::Real = 0.5,
+                    strip_factor::Real = 0.25, thick_factor::Real = 0.35,
+                    interior_size::Real = Inf, size_factor::Real = 0.5, grading::Real = 0.6,
                     jtol::Real = 0.05, shrink::Real = 0.8, clearance::Real = 0.5, maxfix::Int = 60, gmsh_options = (),
-                    edge_layers::Integer = 3, edge_grading::Real = 0.2, coarse_interior::Bool = false)
-    edge_layers >= 1 || error("build_mesh: edge_layers must be ≥ 1")
-    0 < edge_grading < 1 || error("build_mesh: edge_grading must be in (0, 1)")
+                    coarse_interior::Bool = false, tw::Union{Nothing,EdgeWeight} = nothing,
+                    inner::Union{Nothing,AbstractVector} = nothing)
     t_start = time_ns()
     curves = Vector{CurvePanel}[panels]
     append!(curves, [collect(CurvePanel, h) for h in holes])
@@ -213,6 +222,15 @@ function build_mesh(panels::Vector{CurvePanel}, p::Int; holes::AbstractVector = 
     # strip widths (feature size over all curves, so the width of an annulus is seen)
     lfs = local_feature_size(panels; radius_factor = 3 * strip_factor / thick_factor, cstart = cstart).vertex_interior
     h = [min(strip_factor * min(L[k], L[prv[k]]), thick_factor * lfs[k]) for k in 1:N]
+    if inner !== nothing
+        # given inner vertices (e.g. from a map of the disk): their depth and direction replace the normal offset; the
+        # repair below still shrinks h, along these directions
+        length(inner) == N || error("build_mesh: $(length(inner)) inner vertices for $N boundary vertices")
+        coarse_interior && error("build_mesh: `inner` with `coarse_interior` is not supported")
+        for k in 1:N
+            d = v[k] - Vec2(inner[k]...); h[k] = norm(d); nrm[k] = d / h[k]
+        end
+    end
     t_lfs = time_ns()
 
     # repair loop: positive Jacobians, simple inner polygons not crossing Γ or each other
@@ -300,22 +318,11 @@ function build_mesh(panels::Vector{CurvePanel}, p::Int; holes::AbstractVector = 
     tpts, quads, tris = it.pts, it.quads, it.tris
     t_tri = time_ns()
 
-    # panels: edge quads (weighted layer on Γ, then the other edge layers), interior quads,
-    # and 3 quads per remaining triangle
-    nl = edge_layers
-    # layer interfaces (1+t)/2 = σ^{L−1}, …, σ, 1 of the full edge quad (geometric grading)
-    ζ = [Float64(edge_grading)^(nl - j) for j in 1:nl]
-    NE = N * nl
+    # panels: edge quads (weighted, on Γ), interior quads, and 3 quads per remaining triangle
+    NE = N
     aps = Vector{Panel}(undef, NE + length(quads) + 3length(tris))
     for k in 1:N
-        Bc = panels[k].c; Tc = segment_coefs(W[k], W[nxt[k]])
-        # x(s, (1+t)/2 = z) = (1 − z) B(s) + z T(s), as Legendre coefficients
-        lev(z) = [(1 - z) * (i <= length(Bc) ? Bc[i] : zero(Vec2)) + z * (i <= length(Tc) ? Tc[i] : zero(Vec2))
-                  for i in 1:max(length(Bc), length(Tc))]
-        aps[k] = Panel(copy(Bc), nl == 1 ? Tc : lev(ζ[1]), true, k)
-        for j in 2:nl
-            aps[N+(j-2)*N+k] = Panel(lev(ζ[j-1]), j == nl ? Tc : lev(ζ[j]), false, k)
-        end
+        aps[k] = Panel(copy(panels[k].c), segment_coefs(W[k], W[nxt[k]]), true, k)
     end
     # quad with counterclockwise corners c1..c4: B = c1→c2 (t = −1), T = c4→c3 (t = +1)
     for (m, q) in enumerate(quads)
@@ -336,16 +343,15 @@ function build_mesh(panels::Vector{CurvePanel}, p::Int; holes::AbstractVector = 
     # eccentric hole with 16 panels per curve)
     if any(mid) && !_tiles(aps, panels, W, nxt, p)
         return build_mesh(curves[1], p; holes = curves[2:end], strip_factor, thick_factor, interior_size,
-                          size_factor, grading, jtol, shrink, clearance, maxfix, gmsh_options, edge_layers,
-                          edge_grading, coarse_interior = false)
+                          size_factor, grading, jtol, shrink, clearance, maxfix, gmsh_options, coarse_interior = false, tw)
     end
-    ad = AreaDisc(aps, p)
+    ad = AreaDisc(aps, p; tw)
     t_end = time_ns()
 
     times = (lfs = (t_lfs - t_start) / 1e9, strip = (t_strip - t_lfs) / 1e9,
              triangulate = (t_tri - t_strip) / 1e9, assemble = (t_end - t_tri) / 1e9,
              total = (t_end - t_start) / 1e9)
-    info = (h = h, W = W, lfs = lfs, L = L, nedge = N, cstart = cstart, edge_layers = edge_layers, edge_grading = edge_grading,
+    info = (h = h, W = W, lfs = lfs, L = L, nedge = N, cstart = cstart,
             ninterior = length(quads) + 3length(tris), nmerged = length(quads), nsplit = length(tris),
             ntriangles = it.ntriangles, tri_points = tpts, triangles = it.triangles,
             nsteiner_W = it.nsteiner_W, nfix = nfix, ndropped = count(mid), times = times)
@@ -417,9 +423,11 @@ function film_drops(ds::AbstractVector{<:AbstractVector{<:AbstractVector{CurvePa
     [Vector{CurvePanel}[collect(CurvePanel, c) for c in d] for d in ds]
 end
 
-function build_mesh(drops::AbstractVector{<:AbstractVector{<:AbstractVector{CurvePanel}}}, p::Int; kw...)
+function build_mesh(drops::AbstractVector{<:AbstractVector{<:AbstractVector{CurvePanel}}}, p::Int;
+                    tw::Union{Nothing,EdgeWeight} = nothing, kw...)
     isempty(drops) && error("build_mesh: no drops")
     _check_disjoint([d[1] for d in drops])
+    # the parts without the edge weight; it goes on the assembled disc (computed once)
     parts = [build_mesh(collect(CurvePanel, d[1]), p; holes = [collect(CurvePanel, h) for h in d[2:end]], kw...) for d in drops]
     bpan = CurvePanel[]; apan = Panel[]; bstart = [1]; cstart = [1]; astart = [1]
     for (bd, ad, _) in parts
@@ -429,7 +437,7 @@ function build_mesh(drops::AbstractVector{<:AbstractVector{<:AbstractVector{Curv
         append!(apan, [Panel(P.B, P.T, P.weighted, P.bpanel == 0 ? 0 : P.bpanel + off) for P in ad.panels])
         push!(bstart, length(bpan) + 1); push!(astart, length(apan) + 1)
     end
-    BoundaryDisc(bpan, p; pstart = bstart, cstart = cstart), AreaDisc(apan, p; pstart = astart), [part[3] for part in parts]
+    BoundaryDisc(bpan, p; pstart = bstart, cstart = cstart), AreaDisc(apan, p; pstart = astart, tw), [part[3] for part in parts]
 end
 
 # drops must not overlap or nest: no point of one outer curve's polyline inside another's, and no crossings
@@ -446,7 +454,7 @@ end
 const _GMSH_LOCK = ReentrantLock()
 const _GMSH_W = Ref(Vec2[])
 const _GMSH_L = Ref(Float64[])
-const _GMSH_PAR = Ref((Inf, 1.5, 0.5))     # (interior_size, size_factor, grading)
+const _GMSH_PAR = Ref((Inf, 0.5, 0.6))     # (interior_size, size_factor, grading)
 
 function _gmsh_size(dim, tag, x, y, z, lc)
     W = _GMSH_W[]; ℓ = _GMSH_L[]; f0, sf, gr = _GMSH_PAR[]
@@ -582,7 +590,7 @@ function mesh_quality(ad::AreaDisc; ng::Int = 2ad.p)
         jr[k] = jmin / jmax; asp[k] = a; diam[k] = panel_diameter(Q)
         Jmin_all = min(Jmin_all, jmin)
     end
-    isedge = [Q.bpanel > 0 for Q in P]                      # edge columns (all layers)
+    isedge = [Q.bpanel > 0 for Q in P]                      # edge quads
     ne = count(isedge)
     med(x) = isempty(x) ? NaN : sort(x)[cld(length(x), 2)]
     (npanels = n, nedge = ne, ninterior = n - ne, nnodes = length(ad.x),

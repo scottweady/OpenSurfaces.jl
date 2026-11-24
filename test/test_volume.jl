@@ -17,7 +17,7 @@ end
 
 @testset "∇V and ∇B on the unit disc against appendix F" begin
     p, tol = 10, 1e-6
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol), p; edge_layers=2)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol), p)
     VP = VolumePotentials(ad, bd; tol, eps=tol)
     ev, eb = 0.0, 0.0
     for m in 0:3
@@ -48,7 +48,7 @@ end
                             remainder=k -> (Φ(k * H) - 1) / k^4, q=24, nq=20,
                             far=far ? (ρ -> (-(2log(ρ) + c0) / 8π,)) : nothing)
     p = 10
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.8sin(θ)), p; tol), p; edge_layers=2)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.8sin(θ)), p; tol), p)
     ev(R; kw...) = Evaluator(BiharmonicGradient2D(c0), ad; bd, density=:smooth, targets=(:area, :boundary), remainder=R,
                              tol, eps=tol, kw...)
     EE = ev(rem(true)); EL = ev(rem(false))

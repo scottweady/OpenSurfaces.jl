@@ -35,7 +35,7 @@ end
 
 @testset "LogSplitKernel as a line kernel on Γ (against MHKernel), and in ComplexEvaluator" begin
     p = 8
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.2cos(θ), 0.8sin(θ)), p), p; edge_layers=1)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.2cos(θ), 0.8sin(θ)), p), p)
     λ = randn(Xoshiro(3), length(bd))
     K = LogSplitKernel(A0, B0, 2.5; tol=1e-10)
     for X in (bd.x, ad.x)

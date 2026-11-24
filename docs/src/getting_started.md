@@ -46,8 +46,8 @@ bd, ad, _ = build_mesh([[outer, hole], [other]], p)         # two drops: drop_pa
 Curves that come close to each other (a hole near the rim, two drops across a narrow gap) should be discretized
 together, with `discretize_curves`, so that the panels facing the gap are short enough for it.
 
-The area mesh has a layer of edge panels on ``\Gamma`` (one per boundary panel, its bottom edge on ``\Gamma``),
-`edge_layers - 1` more layers above it graded toward ``\Gamma``, and an interior of quadrilaterals meshed by Gmsh.
+The area mesh has a layer of edge panels on ``\Gamma`` (one per boundary panel, its bottom edge on ``\Gamma``) and
+an interior of quadrilaterals meshed by Gmsh.
 `mesh_quality(ad)` reports Jacobian and aspect ratios. See [Geometry](@ref method-geometry) for the construction and its keywords.
 
 ## Nodes, weights and densities
@@ -119,19 +119,16 @@ u_{2x}, \dots]``, for vector and tensor kernels; `interleave`, `deinterleave`): 
 ```julia
 using Krylov, LinearAlgebra
 p = 8
-bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p; edge_layers = 1)   # one layer: see below
+bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
 E = Evaluator(LaplaceKernel3D(), ad)               # stored density: the unknown has the edge singularity
 σ̃, stats = gmres(E, ones(length(ad)); rtol = 1e-8)
 sum(σ̃ .* ad.w)                                     # the total charge, 8 (the capacitance of the disc)
 σ = σ̃ .* ad.wfac                                   # physical values, 4/(π√(1 − r²))
 ```
 
-That takes 48 iterations. The mesh has one edge layer because the unknown has the ``d^{-1/2}`` singularity, which
-the graded layers do not represent ([Limits](@ref "Graded layers and edge-singular densities")); with the default
-three, GMRES needs 114 iterations, and a dense solve at p = 10 is within 2.8e-5 near the edge instead of 1.9e-10.
-`local_blocks(E, panel_groups(ad))` gives the dense diagonal blocks of the operator on groups of panels (each edge
-column with its graded layers, each interior panel alone); a block-Jacobi preconditioner built from them brings it
-to 31:
+That takes 48 iterations; a dense solve at p = 10 is within 1.9e-10 near the edge. `local_blocks(E, panel_groups(ad))`
+gives the dense diagonal blocks of the operator on groups of panels (here each panel alone); a block-Jacobi
+preconditioner built from them brings it to 31:
 
 ```julia
 idx, blocks = local_blocks(E, panel_groups(ad))

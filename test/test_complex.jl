@@ -8,7 +8,7 @@ Kc(r) = (ρ = norm(r); cis(0.7ρ) * log(ρ) + im * ρ + 0.3)            # log-si
 
 @testset "ComplexEvaluator against the real evaluators of Re K and Im K, tol 1e-6" begin
     p = 8
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.2cos(θ), 0.8sin(θ)), p), p; edge_layers=1)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.2cos(θ), 0.8sin(θ)), p), p)
     rng = Xoshiro(1); x = randn(rng, ComplexF64, length(ad))
     for density in (:stored, :smooth), targets in (:area, :boundary)
         E = ComplexEvaluator(Kc, ad; targets, bd, density)
