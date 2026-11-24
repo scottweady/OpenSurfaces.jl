@@ -305,7 +305,8 @@ end
     for k in eachindex(Ks)
         E1 = Evaluator(Ks[k], ad; bd, density=:smooth, targets=(:area, :boundary), remainder=Rs[k], tol)
         @test same(Es[k], E1)
-        @test Es[k](g) == E1(g)
+        # equal up to the summation order (the remainder of BiharmonicGradient2D(c0): 5e-17 relative)
+        @test all(isapprox.(Es[k](g), E1(g); rtol=1e-14))   # (area, boundary) values
     end
     # stored densities on the area nodes, and points
     F = [Vec2(cos(x[2]), x[1]) for x in ad.x]

@@ -294,8 +294,9 @@ len(pans) = sum(panel_length(P) for P in pans)
                 bdi, adi, _ = build_mesh(curves[i], p)
                 @test ad.x[drop_nodes(ad, i)] == adi.x && ad.w[drop_nodes(ad, i)] == adi.w
                 @test bd.x[drop_nodes(bd, i)] == bdi.x
-                # area: a constant is not exact under the (1+t)^{-1/2} edge rule, hence the loose tolerance
-                @test sum((ad.w ./ ad.wfac)[drop_nodes(ad, i)]) ≈ curve_area(curves[i]) rtol = 1e-4
+                # area: a constant is not exact under the (1+t)^{-1/2} edge rule (Gauss–Jacobi on √(1+t)), hence the
+                # loose tolerance: 1.0e-4 on the one edge quad with the 2026-11-23 mesh defaults
+                @test sum((ad.w ./ ad.wfac)[drop_nodes(ad, i)]) ≈ curve_area(curves[i]) rtol = 3e-4
                 @test sum(bd.w[drop_nodes(bd, i)]) ≈ len(curves[i]) rtol = 1e-12
                 # edge columns point at boundary panels of the same drop, each one exactly once
                 # per layer (weighted layer: once)
