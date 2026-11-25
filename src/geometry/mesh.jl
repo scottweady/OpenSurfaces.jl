@@ -131,7 +131,7 @@ end
 """
     build_mesh(panels, p; strip_factor=0.25, thick_factor=0.35, interior_size=Inf,
                size_factor=0.5, grading=0.6, jtol=0.05, shrink=0.8, clearance=0.5, maxfix=60,
-               gmsh_options=(), coarse_interior=false, tw=nothing)  ->  (bd, ad, info)
+               gmsh_options=(), coarse_interior=false, tw=nothing, edge_sqrt=true)  ->  (bd, ad, info)
 
 Build the boundary discretization `bd = BoundaryDisc(panels, p)` and the area discretization
 `ad::AreaDisc` of the domain enclosed by the counterclockwise panels.
@@ -142,10 +142,12 @@ width at boundary vertex v_k (start of panel k) is
     h_k = min( strip_factor × min(L_{k−1}, L_k),  thick_factor × lfs(v_k) )
 
 (L = panel lengths, lfs = interior local feature size from `local_feature_size`; thick_factor ≈ 0.35 keeps strips from
-opposite sides of a neck of half-width δ ≈ lfs apart). strip_factor = 0.25 (was 0.5): with the Φ_S tangential weight
-on the edge quads, a viscous film with ℓ = μ_2D/μ_3D small against the panels needs the thinner strip (ellipse
-1.5 × 0.75 at ℓ = 0.1: tangential edge velocity 2.7e-7 against 1.5e-6, star 5.6e-7 against 8.0e-7, same node count;
-no change at ℓ = 1; FloatingFilms studies/edgestrip/winslow_solve.jl). The h_k are at least 1.5× the inward bulge of
+opposite sides of a neck of half-width δ ≈ lfs apart). strip_factor = 0.25: with the Φ_S tangential weight on the edge
+quads, a viscous film with Bq small against the panels needs the thinner strip (ellipse 1.5 × 0.75, Bq = 0.094:
+tangential edge velocity 2.7e-7 against 1.5e-6 at 0.5, FloatingFilms studies/edgestrip/winslow_solve.jl; at Bq = 1e-3,
+H = 0.5, √d basis: 34 GMRES iterations at 0.25 against 369 at 0.5, worklog 2026-11-25). The √d basis gains more from
+0.5 at Bq ≳ 0.1 (chiral disc: about 10× lower error than the Gauss–Jacobi basis at 0.25 for the same nodes,
+studies/edgeinner/disc_nodes_2d.jl), so the width may later depend on Bq. The h_k are at least 1.5× the inward bulge of
 the adjacent panels beyond their chords (so the top segment clears a concave bottom curve).
 h is then shrunk locally (×`shrink`, not below that bound) until every edge quad has
 min J > jtol × max J (checked at t = ±1 on a 3p-point Chebyshev grid in s; J is affine in t),
@@ -182,7 +184,9 @@ Inner vertices: `inner` (one point per boundary vertex v_k, in the order of `pan
 polygon W directly (depth |v_k − w_k| along v_k − w_k) in place of the normal offset; the same checks and repair apply.
 Experimental (studies/edgestrip/).
 
-Edge weight: every edge quad is one weighted panel (the (1+t)^{−1/2} Gauss–Jacobi rule in t). With `tw` (an
+Edge weight: every edge quad is one weighted panel, μ = (1+t)^{−1/2} μ̃, with μ̃ a polynomial in σ = √((1+t)/2) (a
+`SqrtRule1D`, so μ̃ holds both the d^{k−1/2} and d^k terms of the edge expansion), or in t with the Gauss–Jacobi rule
+with `edge_sqrt = false` (the basis before 2026-11-25; meshes rebuilt from a mesh take its basis, `edge_sqrt(ad)`). With `tw` (an
 `EdgeWeight`, e.g. `with_scale(table, ℓ)`) the density also carries a profile ψ(d/ℓ) (src/geometry/edge_weight.jl):
 a `TangentialEdgeWeight` on the tangential component of a vector density (the d^{1/2} log d edge term of a
 tangentially forced film, so one edge quad resolves it), a `ScalarEdgeWeight` on every component.
@@ -196,7 +200,7 @@ function build_mesh(panels::Vector{CurvePanel}, p::Int; holes::AbstractVector = 
                     strip_factor::Real = 0.25, thick_factor::Real = 0.35,
                     interior_size::Real = Inf, size_factor::Real = 0.5, grading::Real = 0.6,
                     jtol::Real = 0.05, shrink::Real = 0.8, clearance::Real = 0.5, maxfix::Int = 60, gmsh_options = (),
-                    coarse_interior::Bool = false, tw::Union{Nothing,EdgeWeight} = nothing,
+                    coarse_interior::Bool = false, tw::Union{Nothing,EdgeWeight} = nothing, edge_sqrt::Bool = true,
                     inner::Union{Nothing,AbstractVector} = nothing)
     t_start = time_ns()
     curves = Vector{CurvePanel}[panels]
@@ -343,9 +347,10 @@ function build_mesh(panels::Vector{CurvePanel}, p::Int; holes::AbstractVector = 
     # eccentric hole with 16 panels per curve)
     if any(mid) && !_tiles(aps, panels, W, nxt, p)
         return build_mesh(curves[1], p; holes = curves[2:end], strip_factor, thick_factor, interior_size,
-                          size_factor, grading, jtol, shrink, clearance, maxfix, gmsh_options, coarse_interior = false, tw)
+                          size_factor, grading, jtol, shrink, clearance, maxfix, gmsh_options, coarse_interior = false, tw,
+                          edge_sqrt)
     end
-    ad = AreaDisc(aps, p; tw)
+    ad = AreaDisc(aps, p; tw, edge_sqrt)
     t_end = time_ns()
 
     times = (lfs = (t_lfs - t_start) / 1e9, strip = (t_strip - t_lfs) / 1e9,
@@ -424,11 +429,12 @@ function film_drops(ds::AbstractVector{<:AbstractVector{<:AbstractVector{CurvePa
 end
 
 function build_mesh(drops::AbstractVector{<:AbstractVector{<:AbstractVector{CurvePanel}}}, p::Int;
-                    tw::Union{Nothing,EdgeWeight} = nothing, kw...)
+                    tw::Union{Nothing,EdgeWeight} = nothing, edge_sqrt::Bool = true, kw...)
     isempty(drops) && error("build_mesh: no drops")
     _check_disjoint([d[1] for d in drops])
     # the parts without the edge weight; it goes on the assembled disc (computed once)
-    parts = [build_mesh(collect(CurvePanel, d[1]), p; holes = [collect(CurvePanel, h) for h in d[2:end]], kw...) for d in drops]
+    parts = [build_mesh(collect(CurvePanel, d[1]), p; holes = [collect(CurvePanel, h) for h in d[2:end]], edge_sqrt,
+                        kw...) for d in drops]
     bpan = CurvePanel[]; apan = Panel[]; bstart = [1]; cstart = [1]; astart = [1]
     for (bd, ad, _) in parts
         off = length(bpan)
@@ -437,7 +443,8 @@ function build_mesh(drops::AbstractVector{<:AbstractVector{<:AbstractVector{Curv
         append!(apan, [Panel(P.B, P.T, P.weighted, P.bpanel == 0 ? 0 : P.bpanel + off) for P in ad.panels])
         push!(bstart, length(bpan) + 1); push!(astart, length(apan) + 1)
     end
-    BoundaryDisc(bpan, p; pstart = bstart, cstart = cstart), AreaDisc(apan, p; pstart = astart, tw), [part[3] for part in parts]
+    BoundaryDisc(bpan, p; pstart = bstart, cstart = cstart), AreaDisc(apan, p; pstart = astart, tw, edge_sqrt),
+        [part[3] for part in parts]
 end
 
 # drops must not overlap or nest: no point of one outer curve's polyline inside another's, and no crossings

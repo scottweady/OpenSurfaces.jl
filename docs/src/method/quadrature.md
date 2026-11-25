@@ -44,7 +44,8 @@ and ``t``, up to ``3(p - 1)`` along a radial line on a weighted panel), so the b
 
 **Targets off the panel**: an adaptive quadtree in ``(s, t)``. A box is accepted with a ``q \times q`` tensor rule,
 ``q`` from a Bernstein-ellipse estimate of the target's distance; boxes touching ``t = -1`` on a weighted panel use
-Gauss–Jacobi in ``t``.
+Gauss–Legendre in ``\sigma = \sqrt{(1+t)/2}`` (with an edge profile or the ``\sigma`` basis), Gauss–Jacobi in ``t``
+otherwise.
 
 Targets given as points are located on the panels near them by a Newton solve of ``x(s, t) = x_0``
 (`panel_preimage`); targets on ``\Gamma`` can be declared (`boundary_target_info`). With an `AreaUpsampling` the far

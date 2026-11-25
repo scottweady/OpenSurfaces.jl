@@ -91,6 +91,33 @@ end
 
 Base.length(r::Rule1D) = length(r.x)
 
+"""
+    SqrtRule1D
+
+The t-rule of weighted (edge) panels with the density in polynomials of σ = √((1 + t)/2) instead of t: nodes
+t = 2σ² − 1 with σ the p Gauss–Legendre nodes on [0, 1], weights `w` for ∫ (1 + t)^{−1/2} f dt (= 2√2 w_σ, since
+(1 + t)^{−1/2} dt = 2√2 dσ), exact for f a polynomial in σ of degree 2p − 1; Lagrange interpolation in σ (`σr`, a
+`Rule1D` on [0, 1]). With μ = (1 + t)^{−1/2} μ̃, μ̃ polynomial in σ = √(d/h) holds both the d^{k−1/2} and the d^k
+terms of the edge expansion (the Wiener–Hopf structure, studies/edgeinner/disc_edge_basis_1d.jl).
+"""
+struct SqrtRule1D
+    x::Vector{Float64}    # nodes in t
+    w::Vector{Float64}    # weights of ∫ (1+t)^{-1/2} f dt
+    σr::Rule1D            # the σ nodes on [0, 1] (σr.w: plain Gauss–Legendre weights on [0, 1])
+end
+function sqrt_rule(p::Int)
+    x, w = gausslegendre(p)
+    σ = (x .+ 1) ./ 2
+    SqrtRule1D(2 .* σ .^ 2 .- 1, sqrt(2.0) .* w, Rule1D(σ, w ./ 2))
+end
+Base.length(r::SqrtRule1D) = length(r.x)
+"σ = √((1 + t)/2) (0 for t ≤ −1)."
+@inline _sigma(t::Real) = sqrt(max(1 + t, 0.0) / 2)
+const _Rule = Union{Rule1D,SqrtRule1D}
+
+"The weighted t-rule of size q of the same kind as `r` (Gauss–Jacobi, or Gauss–Legendre in σ)."
+weighted_rule(r::_Rule, q::Int) = r isa SqrtRule1D ? sqrt_rule(q) : gj_rule(q)
+
 """Values of the Lagrange basis polynomials of rule `r` at `x`, written into `out`."""
 function lagrange_row!(out::AbstractVector, r::Rule1D, x::Real)
     n = length(r.x)
@@ -109,10 +136,12 @@ function lagrange_row!(out::AbstractVector, r::Rule1D, x::Real)
     return out
 end
 "Values of the Lagrange basis polynomials of rule `r` at `x` (a new vector; see `lagrange_row!`)."
-lagrange_row(r::Rule1D, x::Real) = lagrange_row!(zeros(length(r)), r, x)
+lagrange_row(r::_Rule, x::Real) = lagrange_row!(zeros(length(r)), r, x)
+"Lagrange basis in σ = √((1 + t)/2) of a `SqrtRule1D` at t."
+lagrange_row!(out::AbstractVector, r::SqrtRule1D, t::Real) = lagrange_row!(out, r.σr, _sigma(t))
 
 """Matrix mapping values at nodes of `r` to values at points `xs`."""
-interp_matrix(r::Rule1D, xs::AbstractVector) =
+interp_matrix(r::_Rule, xs::AbstractVector) =
     reduce(vcat, (lagrange_row(r, x)' for x in xs); init=zeros(0, length(r)))
 
 """Spectral differentiation matrix at the nodes of `r`."""
@@ -128,6 +157,8 @@ function diff_matrix(r::Rule1D)
     end
     D
 end
+"d/dt at the nodes of a `SqrtRule1D`: the σ differentiation matrix times dσ/dt = 1/(4σ) (row by row)."
+diff_matrix(r::SqrtRule1D) = diff_matrix(r.σr) ./ (4 .* r.σr.x)
 
 # ---------------------------------------------------------------------------------------
 # Legendre series (used for panel geometry)
@@ -285,19 +316,21 @@ panel_nodes(d::BoundaryDisc, k::Int) = (k-1)*d.p+1:k*d.p
 include("edge_weight.jl")
 
 """
-    AreaDisc(panels, p; pstart, tw=nothing)
+    AreaDisc(panels, p; pstart, tw=nothing, edge_sqrt=true)
 
 The area mesh of Ω: ruled `Panel`s with a p×p tensor grid of nodes each (s index fastest; panel k owns
 `panel_nodes(ad, k)`), the nodes `x`, their parameters `st`, Jacobians `J` and quadrature weights `w` = wₛ wₜ J. On a
-weighted panel (an edge panel, its bottom edge on Γ) a density is stored as μ̃ = μ (1 + t)^{1/2}, the t-rule is
-Gauss–Jacobi and its weight is folded into `w`; `wfac` = (1 + t)^{−1/2} there (1 elsewhere) gives μ = μ̃ · wfac.
+weighted panel (an edge panel, its bottom edge on Γ) a density is stored as μ̃ = μ (1 + t)^{1/2}, the t-rule
+(`rtw`: Gauss–Legendre in σ = √((1+t)/2), μ̃ polynomial in σ, a `SqrtRule1D`; Gauss–Jacobi with μ̃ polynomial in t
+with `edge_sqrt = false`; `edge_sqrt(ad)` says which) has its weight folded into `w`; `wfac` = (1 + t)^{−1/2} there (1 elsewhere) gives
+μ = μ̃ · wfac.
 Drop i owns the panels `drop_panels(ad, i)`. Built by `build_mesh`.
 """
 struct AreaDisc
     p::Int
     rs::Rule1D                    # s-rule (Gauss–Legendre)
     rt::Rule1D                    # t-rule, unweighted panels (Gauss–Legendre)
-    rtw::Rule1D                   # t-rule, weighted panels (Gauss–Jacobi, (1+t)^{-1/2})
+    rtw::_Rule                    # t-rule, weighted panels (SqrtRule1D, or Gauss–Jacobi (1+t)^{-1/2})
     panels::Vector{Panel}
     x::Vector{Vec2}               # nodes
     w::Vector{Float64}            # weights wₛ wₜ J (Jacobi weight included)
@@ -316,8 +349,8 @@ AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart) =
     AreaDisc(p, rs, rt, rtw, panels, x, w, st, J, wfac, pstart, nothing, w, Vec2[], Float64[])
 
 function AreaDisc(panels::Vector{Panel}, p::Int; pstart::Vector{Int}=[1, length(panels) + 1],
-                  tw::Union{Nothing,EdgeWeight}=nothing)
-    rs = gl_rule(p); rt = gl_rule(p); rtw = gj_rule(p)
+                  tw::Union{Nothing,EdgeWeight}=nothing, edge_sqrt::Bool=true)
+    rs = gl_rule(p); rt = gl_rule(p); rtw = edge_sqrt ? sqrt_rule(p) : gj_rule(p)
     N = length(panels) * p^2
     x = Vector{Vec2}(undef, N); w = zeros(N); st = Vector{Vec2}(undef, N)
     J = zeros(N); wfac = ones(N)
@@ -357,8 +390,11 @@ end
 npanels(d::AreaDisc) = length(d.panels)
 Base.length(d::AreaDisc) = length(d.x)
 panel_nodes(d::AreaDisc, k::Int) = (k-1)*d.p^2+1:k*d.p^2
-"The t-rule of area panel `k`: Gauss–Jacobi on a weighted panel, Gauss–Legendre otherwise."
+"The t-rule of area panel `k`: `ad.rtw` on a weighted panel, Gauss–Legendre otherwise."
 trule(d::AreaDisc, k::Int) = d.panels[k].weighted ? d.rtw : d.rt
+"""Whether the edge quads of `ad` use the √d basis (`SqrtRule1D`, μ̃ polynomial in σ) rather than Gauss–Jacobi (μ̃
+polynomial in t). A disc rebuilt from `ad`'s panels passes it on: `AreaDisc(panels, p; edge_sqrt = edge_sqrt(ad))`."""
+edge_sqrt(ad::AreaDisc) = ad.rtw isa SqrtRule1D
 
 # ---------------------------------------------------------------------------------------
 # Several drops: each drop's panels are contiguous; `pstart` holds the offsets

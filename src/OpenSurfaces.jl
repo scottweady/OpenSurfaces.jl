@@ -71,7 +71,7 @@ end
 
 # The public names; everything else is private (`OpenSurfaces._x`).
 # geometry
-export Vec2, Mat2, Rule1D, gl_rule, gj_rule, lagrange_row, lagrange_row!, interp_matrix, diff_matrix, legendre_eval,
+export Vec2, Mat2, Rule1D, SqrtRule1D, sqrt_rule, weighted_rule, edge_sqrt, gl_rule, gj_rule, lagrange_row, lagrange_row!, interp_matrix, diff_matrix, legendre_eval,
        legendre_coefs, legendre_deriv_coefs, legendre_P, segment_coefs, CurvePanel, curve_eval, Panel, panel_map,
        panel_diameter, panel_center, drop_panels, drop_nodes, panel_drop, node_drop, ncurves, curve_panels,
        curve_nodes, drop_curves, cyclic_maps, BoundaryDisc, AreaDisc, npanels, panel_nodes, trule,

@@ -117,6 +117,26 @@ end
     @test worst < 1e-14
 end
 
+# the √d edge rule (`sqrt_rule`, the default weighted t-rule): ∫ (1+t)^{-1/2} f dt = 2√2 ∫₀¹ f dσ with t = 2σ² − 1, exact
+# for f a polynomial in σ of degree ≤ 2p − 1: ∫ (1+t)^{-1/2} σ^k dt = 2√2/(k+1); its interpolation reproduces σ^k, k < p
+@testset "√d edge rule: exact moments in σ to degree 2p − 1" begin
+    worst = 0.0
+    for p in (1, 2, 6, 10, 16, 24)
+        r = sqrt_rule(p)
+        σ = sqrt.(max.(1 .+ r.x, 0.0) ./ 2)
+        @test all(r.w .> 0) && all(-1 .< r.x .< 1) && issorted(r.x) && σ ≈ r.σr.x
+        for k in 0:2p-1
+            worst = max(worst, abs(sum(r.w .* σ .^ k) - 2sqrt(2.0) / (k + 1)))
+        end
+        tt = range(-1, 1; length = 7)
+        I = interp_matrix(r, tt)
+        for k in 0:p-1
+            worst = max(worst, maximum(abs.(I * σ .^ k .- sqrt.(max.(1 .+ tt, 0.0) ./ 2) .^ k)))
+        end
+    end
+    @test worst < 1e-13
+end
+
 @testset "boundary + mesh" begin
     for (name, (γ, dγ)) in DOMAINS
         @testset "$name" begin
@@ -294,9 +314,9 @@ len(pans) = sum(panel_length(P) for P in pans)
                 bdi, adi, _ = build_mesh(curves[i], p)
                 @test ad.x[drop_nodes(ad, i)] == adi.x && ad.w[drop_nodes(ad, i)] == adi.w
                 @test bd.x[drop_nodes(bd, i)] == bdi.x
-                # area: a constant is not exact under the (1+t)^{-1/2} edge rule (Gauss–Jacobi on √(1+t)), hence the
-                # loose tolerance: 1.0e-4 on the one edge quad with the 2026-11-23 mesh defaults
-                @test sum((ad.w ./ ad.wfac)[drop_nodes(ad, i)]) ≈ curve_area(curves[i]) rtol = 3e-4
+                # area: w/wfac integrates √(1+t) = √2 σ, a polynomial in σ, so exact with the √d edge rule (the
+                # Gauss–Jacobi rule, `edge_sqrt = false`, is 1.0e-4 off on one edge quad)
+                @test sum((ad.w ./ ad.wfac)[drop_nodes(ad, i)]) ≈ curve_area(curves[i]) rtol = 1e-10
                 @test sum(bd.w[drop_nodes(bd, i)]) ≈ len(curves[i]) rtol = 1e-12
                 # edge columns point at boundary panels of the same drop, each one exactly once
                 # per layer (weighted layer: once)
@@ -318,6 +338,21 @@ len(pans) = sum(panel_length(P) for P in pans)
     end
 end
 
+# the edge basis is an argument of the mesh: one drop, several drops, and discs rebuilt from a disc keep it
+@testset "edge basis: build_mesh(…; edge_sqrt) and rebuilt discs" begin
+    p = 8
+    c1 = discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol=1e-10)
+    c2 = discretize_curve(θ -> Vec2(3 + 0.8cos(θ), 0.5sin(θ)), p; tol=1e-10)
+    for es in (true, false)
+        _, ad1, _ = build_mesh(c1, p; edge_sqrt=es)
+        _, ad2, _ = build_mesh([c1, c2], p; edge_sqrt=es)
+        @test edge_sqrt(ad1) == es && edge_sqrt(ad2) == es && (ad1.rtw isa SqrtRule1D) == es
+        re = AreaDisc(ad2.panels, ad2.p; pstart=ad2.pstart, edge_sqrt=edge_sqrt(ad2))
+        @test edge_sqrt(re) == es && re.x == ad2.x && re.w == ad2.w
+        @test edge_sqrt(OpenSurfaces._unweighted_copy(ad2)[1]) == es
+    end
+end
+
 # smooth_weights: ∫ x^m y^n dA against Green's theorem on the boundary panels (∮ x^{m+1} y^n /(m+1) dy, exact on the
 # polynomial panel curves, which the area panels tile exactly); the edge-weighted rule ad.w / wfac for comparison.
 @testset "smooth_weights: monomials against the boundary integral" begin
@@ -336,7 +371,9 @@ end
             push!(errs, abs(sum(w .* f) - ex) / sc); push!(naive, abs(sum(ad.w .* f ./ ad.wfac) - ex) / sc)
         end
         @test maximum(errs) <= 1e-10                       # the tensor rule on the panel maps (degree ~ p − 1)
-        @test maximum(naive) > 100 * maximum(errs)          # the weighted rule on smooth f: algebraic
+        # ad.w / wfac on smooth f: exact to degree p − 2 in t with the √d edge rule (= smooth_weights); algebraic with
+        # the Gauss–Jacobi rule (edge_sqrt = false)
+        @test maximum(naive) <= 1e-10
         println("    smooth_weights p = $p: max rel error $(maximum(errs)); ad.w / wfac: $(maximum(naive))")
     end
 end

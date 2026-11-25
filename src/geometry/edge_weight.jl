@@ -89,7 +89,7 @@ end
 """Smooth t-weights of one column with the profile: ω_j = ∫ (1+t)^{-1/2} ψ((1+t)h/(2ℓ)) ℓ_j(t) dt (ℓ_j: Lagrange basis
 of `rtw`), by composite Gauss–Legendre in σ = √((1+t)/2), graded towards σ = 0. With ψ ≡ 1 these are the Gauss–Jacobi
 weights. (The tangential weights of a tangential profile, the weights of every component for a scalar one.)"""
-function _tangential_tweights(tw::EdgeWeight, rtw::Rule1D, h::Float64)
+function _tangential_tweights(tw::EdgeWeight, rtw::_Rule, h::Float64)
     p = length(rtw.x)
     g = gl_rule(12)
     ω = zeros(p); L = zeros(p)
@@ -100,7 +100,7 @@ function _tangential_tweights(tw::EdgeWeight, rtw::Rule1D, h::Float64)
             σ = a + hh * (g.x[q] + 1)
             t = -1 + 2σ^2
             ψ = edge_psi(tw, σ^2 * h / tw.ℓ)
-            lagrange_row!(L, rtw, t)
+            rtw isa SqrtRule1D ? lagrange_row!(L, rtw.σr, σ) : lagrange_row!(L, rtw, t)
             c = 2sqrt(2.0) * hh * g.w[q] * ψ
             for j in 1:p
                 ω[j] += c * L[j]

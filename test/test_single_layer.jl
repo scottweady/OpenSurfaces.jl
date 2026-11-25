@@ -18,7 +18,10 @@ using SpecialFunctions: gamma, ellipe
         maximum(abs.(single_layer(L, ω .* ζj) .- (λ(j, j) .- λ(j + 1, j + 1) .* r .^ 2) ./ 8 .* ζj))
     end for j in 0:2)
     @printf("single layer on the disc: S_D[1] %.1e, S_D[ω ζ^j] %.1e\n", e1, ej)
-    @test e1 < 1e-5 && ej < 1e-5
+    # ω ζ^j ~ √d at the edge, integrated by `density = :smooth` with Gauss–Legendre in t on the unweighted copy of the
+    # edge quads: algebraic in the strip width. 1.0e-5 with the √d basis (default since 2026-11-25), 3.9e-6 with
+    # Gauss–Jacobi (strip_factor 0.25; 2.4e-5 / 9.2e-6 at 0.5)
+    @test e1 < 1e-5 && ej < 2e-5
 end
 
 @testset "a remainder that decays algebraically: the screened kernel e^{−κρ}/(4πρ)" begin

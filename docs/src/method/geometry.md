@@ -54,7 +54,8 @@ quadrature weight of a node is ``w = w_s w_t J``. `build_mesh(panels, p)` builds
 h_k = \min\big(\text{strip\_factor} \cdot \min(L_{k-1}, L_k),\ \text{thick\_factor} \cdot \mathrm{lfs}(v_k)\big),
 ```
 
-(defaults 0.25 and 0.35; the thin strip matters for the tangential weight when ``\ell`` is small against the panels),
+(defaults 0.25 and 0.35; the thin strip matters for the tangential weight when the film's Bq is small against the
+panels),
 at least 1.5 times the inward bulge of the adjacent panels beyond their chords, and is then shrunk locally until
 every edge panel has ``\min J > \text{jtol} \cdot \max J``, no top segment collapses, and the inner polygon
 ``W = (w_1, \dots, w_N)`` is simple, does not cross ``\Gamma`` and keeps a clearance from its other parts. These
@@ -69,9 +70,12 @@ conducting disc, the traction on a rigid plate) behaves like ``d^{-1/2}`` at the
 \mu = \tilde\mu\,(1 + t)^{-1/2},
 ```
 
-with ``\tilde\mu`` smooth: the nodes store ``\tilde\mu``, the ``t``-rule is the Gauss–Jacobi rule of weight
-``(1 + t)^{-1/2}`` (from the ``2p``-point Gauss–Legendre rule by ``t = 2\sigma^2 - 1``), and its weight is part of
-``w``. These panels are *weighted*; `ad.wfac` is ``(1 + t)^{-1/2}`` on them and 1 elsewhere.
+with ``\tilde\mu`` a polynomial in ``\sigma = \sqrt{(1 + t)/2}``: the nodes store ``\tilde\mu``, the ``t``-rule
+(`SqrtRule1D`) is the ``p``-point Gauss–Legendre rule in ``\sigma`` on ``[0, 1]`` mapped by ``t = 2\sigma^2 - 1``
+(``(1 + t)^{-1/2}\,dt = 2\sqrt{2}\,d\sigma``), and its weight is part of ``w``. A polynomial in ``\sigma`` holds both
+the ``d^{k-1/2}`` and the ``d^k`` terms of the edge expansion. With `build_mesh(…; edge_sqrt = false)` (or
+`AreaDisc(…; edge_sqrt = false)`; `edge_sqrt(ad)` tells which, and meshes rebuilt from a mesh keep it) ``\tilde\mu`` is a polynomial in ``t`` instead, with the Gauss–Jacobi rule of weight
+``(1 + t)^{-1/2}`` (the basis before 2026-11-25). These panels are *weighted*; `ad.wfac` is ``(1 + t)^{-1/2}`` on them and 1 elsewhere.
 
 **The tangential weight.** The tangential component of a vector density can have, besides ``d^{-1/2}``, a
 ``d^{1/2}\log d`` term (the force density of a viscous film driven along its edge), which ``(1 + t)^{-1/2}`` times a
@@ -110,5 +114,5 @@ Jacobian ratio and aspect ratio of every panel.
 A density that is smooth up to ``\Gamma`` (a source term, a concentration) does not have the ``d^{-1/2}`` factor,
 and integrating it as ``\mu\,(1 + t)^{1/2}`` with the weighted rule converges only algebraically. With
 `density = :smooth` an evaluator integrates it on an unweighted copy of the mesh instead (Gauss–Legendre in ``t`` on
-every panel; on the weighted panels the density is interpolated from their Gauss–Jacobi nodes). `interpolate_nodal`
+every panel; on the weighted panels the density is interpolated from their weighted-rule nodes). `interpolate_nodal`
 evaluates the panel interpolant of nodal values at any points.

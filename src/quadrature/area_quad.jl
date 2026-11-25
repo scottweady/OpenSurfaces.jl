@@ -246,6 +246,8 @@ Lagrange basis values of rule `r` at x (first barycentric form, no divisions):
     end
     out
 end
+# a SqrtRule1D interpolates in σ = √((1+t)/2)
+@inline _lag!(out::Vector{Float64}, r::SqrtRule1D, t::Float64) = _lag!(out, r.σr, _sigma(t))
 
 "Copy of a panel with negligible trailing Legendre coefficients removed (cheaper evaluation)."
 function _trim_panel(P::Panel)
@@ -301,6 +303,13 @@ same values), with the points in the inner loop (SIMD; one point at a time waits
         end
     end
     L
+end
+# a SqrtRule1D: the points x (values of t) are replaced by σ = √((1+t)/2) in place (the callers refill x per line)
+@inline function _lag_cols!(L::Vector{Float64}, r::SqrtRule1D, x::Vector{Float64}, n::Int, pre::Vector{Float64})
+    @inbounds for m in 1:n
+        x[m] = _sigma(x[m])
+    end
+    _lag_cols!(L, r.σr, x, n, pre)
 end
 
 """
@@ -426,7 +435,7 @@ end
 Line with s = sfix (Δs = sfix − s0), points t = wk.lx[1:n] with Δt = wk.ld (t − t0),
 weights wk.lw (no panel Jacobian). r = x0 − y is computed from differences (no cancellation).
 """
-function _sline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::Int, ap::_Apex,
+function _sline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::Int, ap::_Apex,
                  sfix::Float64, Δs::Float64, n::Int) where {F,V}
     p = wk.p; acc = wk.acc
     b, db, DB, u, du, DT = _geom_dd(P, ap.s0, Δs)
@@ -517,7 +526,7 @@ end
 Line with t = tfix (Δt = tfix − t0), points s = wk.lx[1:n] with Δs = wk.ld, weights wk.lw. Needs the apex's
 expansion (`_taylor_apex!`).
 """
-function _tline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::Int, ap::_Apex,
+function _tline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::Int, ap::_Apex,
                  tfix::Float64, Δt::Float64, n::Int) where {F,V}
     p = wk.p; acc = wk.acc
     a1 = 0.5 * (1 - tfix); a2 = 0.5 * (1 + tfix)
@@ -689,7 +698,7 @@ end
 """
 Accumulate into wk.W the weights for a target x0 = x(s0,t0) lying on panel P (closed square).
 """
-function _polar!(wk::_AQWork, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::Int, x0::Vec2,
+function _polar!(wk::_AQWork, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::Int, x0::Vec2,
                  s0::Float64, t0::Float64, opts::AreaQuadOpts) where {F}
     if !P.weighted
         mode = _PLAIN; A = Vec2(s0, t0); σlo = -1.0
@@ -791,7 +800,7 @@ end
 # Adaptive tensor boxes for targets off the panel
 # ---------------------------------------------------------------------------------------
 
-function _box_tensor!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::Int, x0::Vec2,
+function _box_tensor!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::Int, x0::Vec2,
                       s1, s2, t1, t2, q::Int, opts::AreaQuadOpts) where {F,V}
     p = wk.p
     r = opts.gl[q]
@@ -809,7 +818,8 @@ function _box_tensor!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F,
         end
     end
     gjb = P.weighted && t1 <= -1.0
-    σb = gjb && wk.twon               # edge weight: Gauss–Legendre in σ = √((1+t)/2) (ψ has x log x at t = −1)
+    # Gauss–Legendre in σ = √((1+t)/2): with an edge weight (ψ has x log x at t = −1) or a density polynomial in σ
+    σb = gjb && (wk.twon || rt isa SqrtRule1D)
     rtq = gjb && !σb ? opts.gj[q] : r
     ht = (t2 - t1) / 2; ct = (t2 + t1) / 2
     σ2 = σb ? sqrt((t2 + 1) / 2) : 0.0
@@ -888,7 +898,7 @@ function _box_tensor!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::Rule1D, kern::F,
     nothing
 end
 
-function _boxes!(wk::_AQWork, P::Panel, rs::Rule1D, rt::Rule1D, kern::F, it::Int, x0::Vec2,
+function _boxes!(wk::_AQWork, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::Int, x0::Vec2,
                  opts::AreaQuadOpts) where {F}
     stk = wk.bstk; empty!(stk)
     push!(stk, (-1.0, 1.0, -1.0, 1.0, 0.0))
@@ -1140,7 +1150,7 @@ struct AreaUpsampling
 end
 
 function AreaUpsampling(ad::AreaDisc, q::Int)
-    rs = gl_rule(q); rt = gl_rule(q); rtw = gj_rule(q)
+    rs = gl_rule(q); rt = gl_rule(q); rtw = weighted_rule(ad.rtw, q)
     Is = interp_matrix(ad.rs, rs.x)
     Iu = kron(interp_matrix(ad.rt, rt.x), Is)
     Iw = kron(interp_matrix(ad.rtw, rtw.x), Is)
