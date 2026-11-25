@@ -1,5 +1,5 @@
 # Interpolation of nodal values on an area mesh at arbitrary points (locating each point in a panel by its Newton
-# preimage, `panel_preimage` in src/quadrature/area_quad.jl).
+# preimage, `panel_preimage` in src/geometry/preimage.jl).
 
 """
     interpolate_nodal(ad, v, pts; outside=nothing) -> values at pts

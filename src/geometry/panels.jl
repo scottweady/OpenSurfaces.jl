@@ -171,6 +171,16 @@ function legendre_eval(c::AbstractVector{T}, s::Real) where {T}
     d0, d1 = 0.0, 1.0
     v = c[1] * p0
     dv = zero(T)
+    return _legendre_rec(c, s, n, p0, p1, d0, d1, v, dv)
+end
+# complex s (the panel map continued off the real axis, to locate near singularities: area_polar.jl)
+function legendre_eval(c::AbstractVector, s::Complex)
+    p0, p1 = one(s), s
+    d0, d1 = zero(s), one(s)
+    v = c[1] * p0
+    return _legendre_rec(c, s, length(c), p0, p1, d0, d1, v, zero(v))
+end
+@inline function _legendre_rec(c, s, n, p0, p1, d0, d1, v, dv)
     n >= 2 && (v += c[2] * p1; dv += c[2] * d1)
     for k in 2:n-1
         p2 = ((2k - 1) * s * p1 - (k - 1) * p0) / k
@@ -374,8 +384,8 @@ function AreaDisc(panels::Vector{Panel}, p::Int; pstart::Vector{Int}=[1, length(
         for i in 1:p
             s = rs.x[i]
             b, db = legendre_eval(P.B, s); u = legendre_eval(P.T, s)[1]
-            e, h = _edge_frame(db, u - b)
-            ω = _tangential_tweights(tw, rtw, h)
+            e, h = edge_frame(db, u - b)
+            ω = tangential_tweights(tw, rtw, h)
             for j in 1:p
                 idx = (k - 1) * p^2 + i + (j - 1) * p
                 wt[idx] = rs.w[i] * ω[j] * J[idx]

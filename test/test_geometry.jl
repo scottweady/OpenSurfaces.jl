@@ -349,7 +349,7 @@ end
         @test edge_sqrt(ad1) == es && edge_sqrt(ad2) == es && (ad1.rtw isa SqrtRule1D) == es
         re = AreaDisc(ad2.panels, ad2.p; pstart=ad2.pstart, edge_sqrt=edge_sqrt(ad2))
         @test edge_sqrt(re) == es && re.x == ad2.x && re.w == ad2.w
-        @test edge_sqrt(OpenSurfaces._unweighted_copy(ad2)[1]) == es
+        @test edge_sqrt(OpenSurfaces.unweighted_copy(ad2)[1]) == es
     end
 end
 

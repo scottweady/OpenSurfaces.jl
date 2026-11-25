@@ -53,10 +53,11 @@ The standard kernel types the quadrature dispatches on, `StokesKernel` and `Trac
 | Path | |
 |:--|:--|
 | `src/OpenSurfaces.jl` | module docstring (kernel contract), `DEFAULT_TOL`, exports, includes, the FFTW threads fix in `__init__` |
-| `src/geometry/` | `panels.jl` (core types, panel rules), `boundary.jl` (`discretize_curve`), `mesh.jl` (`build_mesh`, by Gmsh), `interpolate.jl` |
-| `src/kernels/` | closed forms, Laplace and modified Helmholtz kernels, FMM wrappers, `symbol.jl` (`SymbolKernel`), `logsplit.jl` (`LogSplitKernel`), Ewald sums (`ewald.jl`, `ewald2d.jl`) |
-| `src/quadrature/` | `line_quad.jl` (boundary), `area_quad.jl` (area, graded edge layers) |
-| `src/evaluators/` | `evaluator.jl` (`Evaluator`, `smooth_weights`), `complex.jl` (`ComplexEvaluator`), `volume.jl`, `single_layer.jl` |
+| `src/geometry/` | `panels.jl` (core types, panel rules), `edge_weight.jl`, `boundary.jl` (`discretize_curve`), `mesh.jl` (`build_mesh`, by Gmsh), `preimage.jl` (`panel_preimage`), `upsampling.jl` (`AreaUpsampling`), `smooth.jl` (`unweighted_copy`, `smooth_weights`), `interpolate.jl` |
+| `src/util.jl` | point layouts (`points2xN`, `vec2s`, `points3xN`) |
+| `src/kernels/` | closed forms, Laplace and modified Helmholtz kernels, FMM wrappers, `celllist.jl` (neighbor search), `symbol.jl` (`SymbolKernel`), `logsplit.jl` (`LogSplitKernel`), Ewald sums (`ewald.jl`, `ewald2d.jl`) |
+| `src/quadrature/` | `line_quad.jl` (boundary); area: `area_quad.jl` (options, workspace), `area_lines.jl`, `area_polar.jl` (targets on the panel), `area_boxes.jl` (targets off it), `area_correction.jl` (`area_correction`, `area_local_weights`) |
+| `src/evaluators/` | `kernel_forms.jl` (`kernel_shape`), `evaluator.jl` (`Evaluator`), `far_field.jl` (fast sums by kernel), `evaluator_matrix.jl` (`evaluator_matrix`, `local_blocks`, `mul!`), `complex.jl` (`ComplexEvaluator`), `volume.jl`, `single_layer.jl` |
 | `test/` | regression tests at the production settings against exact or direct references; `common/` shared references; `validation/` the convergence sweeps and timings |
 | `docs/` | the documentation: `make.jl`, `src/` (the pages), `figures/` (data and plots), `codemap.jl` |
 | `examples/` | scripts that evaluate or solve against exact solutions (`julia -t 8 --project examples/<name>.jl`) |

@@ -32,8 +32,12 @@ const DEFAULT_TOL = 1e-6
 
 # geometry: core types, boundary curves, area mesh
 include("geometry/panels.jl")
+include("util.jl")                         # point layouts
 include("geometry/boundary.jl")
 include("geometry/mesh.jl")
+include("geometry/preimage.jl")
+include("geometry/upsampling.jl")
+include("geometry/smooth.jl")
 include("geometry/interpolate.jl")
 # point kernels and fast sums
 include("kernels/kernels.jl")
@@ -41,15 +45,23 @@ include("kernels/laplace.jl")
 include("kernels/helmholtz.jl")
 include("kernels/fmm.jl")
 include("kernels/symbol.jl")
+include("kernels/celllist.jl")
 include("kernels/ewald2d.jl")
 include("kernels/ewald.jl")
 include("kernels/ewald_radial2d.jl")
 include("kernels/logsplit.jl")
 # local (singular / near-singular) quadrature
 include("quadrature/line_quad.jl")
-include("quadrature/area_quad.jl")
+include("quadrature/area_quad.jl")         # options and workspace; the rules follow
+include("quadrature/area_lines.jl")
+include("quadrature/area_polar.jl")
+include("quadrature/area_boxes.jl")
+include("quadrature/area_correction.jl")
 # evaluators: the common evaluator, and potentials of bounded densities on the film
+include("evaluators/kernel_forms.jl")
 include("evaluators/evaluator.jl")
+include("evaluators/far_field.jl")
+include("evaluators/evaluator_matrix.jl")
 include("evaluators/volume.jl")
 include("evaluators/single_layer.jl")
 include("evaluators/complex.jl")
@@ -70,6 +82,7 @@ function __init__()
 end
 
 # The public names; everything else is private (`OpenSurfaces._x`).
+export DEFAULT_TOL
 # geometry
 export Vec2, Mat2, Rule1D, SqrtRule1D, sqrt_rule, weighted_rule, edge_sqrt, gl_rule, gj_rule, lagrange_row, lagrange_row!, interp_matrix, diff_matrix, legendre_eval,
        legendre_coefs, legendre_deriv_coefs, legendre_P, segment_coefs, CurvePanel, curve_eval, Panel, panel_map,
@@ -77,22 +90,24 @@ export Vec2, Mat2, Rule1D, SqrtRule1D, sqrt_rule, weighted_rule, edge_sqrt, gl_r
        curve_nodes, drop_curves, cyclic_maps, BoundaryDisc, AreaDisc, npanels, panel_nodes, trule,
        panel_interp_matrix, discretize_curve, discretize_curves, reverse_curve, build_mesh,
        film_drops, mesh_quality, local_feature_size, curve_area, curve_length, panel_length, ndrops,
-       interpolate_nodal
+       interpolate_nodal, unweighted_copy, to_unweighted, points2xN, vec2s, points3xN
 # kernels and fast sums
-export G2, G3, P2, T2, stress2, LaplaceKernel2D, LaplaceGradient2D, BiharmonicGradient2D, MHKernel, MHNormalKernel,
+export G2, G3, P2, T2, stress2, StokesKernel, TractionKernel, OtherDrop, SRMat, one_minus_j0_over_z2, LaplaceKernel2D, LaplaceGradient2D, BiharmonicGradient2D, MHKernel, MHNormalKernel,
        stokes2d_apply, stokes2d_direct, stokes3d_plane_apply, stokes3d_plane_direct,
        interleave, deinterleave, SmoothConvolution, smooth_apply, EwaldStokes3D, EwaldLaplace3D, RadialEwald2D, ewald_apply, FilmEwald,
-       film_ewald_apply, ewald_spread, ewald_velocity, ewald_traction, ewald_velocity3d_boundary
+       film_ewald_apply, ewald_spread, ewald_velocity, ewald_traction, ewald_velocity3d_boundary,
+       ewald_velocity_boundary
 # kernels from Fourier symbols
 export SymbolKernel, RadialTable, LogSplitKernel, log_split, kernel_value, Stokeslet3D, LaplaceKernel3D, kernel_symbol, kernel_remainder, remainder_tensor,
        table_range, kernel_integral, cached_kernel
 # quadrature
-export LineQuad, line_near_lists, line_panel_weights!, line_correction, slp2d_correction, slp2d_self_correction,
+export LineQuad, line_near_lists, line_near_panels!, line_panel_weights!, line_correction, slp2d_correction, slp2d_self_correction,
        slp2d_velocity_matrix, traction_self_matrix, line_smooth_matrix, line_potential_eval, slp2d_eval,
        slp2d_traction_eval, log_product_weights, AreaUpsampling, upsample, area_correction, area_local_weights,
        AreaQuadOpts, boundary_target_info, panel_preimage
 # evaluators
-export EdgeWeight, TangentialEdgeWeight, ScalarEdgeWeight, edge_psi, with_scale, source_strengths, point_density
+export EdgeWeight, TangentialEdgeWeight, ScalarEdgeWeight, edge_psi, with_scale, source_strengths, point_density,
+       source_weight, tangential_tweights, edge_frame
 export Evaluator, ComplexEvaluator, evaluator_matrix, smooth_weights, local_blocks, panel_groups, kernel_shape, VolumePotentials, volume_grad, volume_bgrad, volume_potential,
        SingleLayer3D, single_layer
 

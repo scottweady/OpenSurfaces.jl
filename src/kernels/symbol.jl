@@ -98,8 +98,8 @@ _j1z(z) = z < 1e-4 ? 0.5 - z^2 / 16 : SpecialFunctions.besselj1(z) / z     # J1(
 # z/2 − J1(z), by its series below z = 0.1 (no cancellation)
 _x2mJ1(z) = z < 0.1 ? z^3 / 16 * (1 - z^2 / 24 * (1 - z^2 / 48 * (1 - z^2 / 80))) : z / 2 - SpecialFunctions.besselj1(z)
 
-# (1 − J₀(z))/z², by its series below z = 0.5 (no cancellation; truncation < 1e-15 relative)
-function _omj0z2(z)
+"""(1 − J₀(z))/z², by its series below z = 0.5 (no cancellation; truncation < 1e-15 relative)."""
+function one_minus_j0_over_z2(z)
     z >= 0.5 && return (1 - SpecialFunctions.besselj0(z)) / z^2
     s = z^2; acc = 0.0; t = 0.25
     for j in 1:7
@@ -134,7 +134,7 @@ function _scalar_direct(outputs::NTuple{N,Symbol}, k, w, f, ρ, reg::Bool=false)
             g -= w[i] * f[i] * k[i]^2 * j1
             pg += w[i] * f[i] * j1
         end
-        :potential in outputs && (p += w[i] * f[i] * ρ^2 * _omj0z2(z))
+        :potential in outputs && (p += w[i] * f[i] * ρ^2 * one_minus_j0_over_z2(z))
     end
     ntuple(n -> (o = outputs[n]; (o === :value ? v : o === :gradient ? g : o === :potential_gradient ? pg : p) / 2π), Val(N))
 end

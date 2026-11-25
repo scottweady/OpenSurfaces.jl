@@ -8,7 +8,7 @@ include(joinpath(@__DIR__, "common", "symbol_pairs.jl"))
 using OpenSurfaces, LinearAlgebra, StaticArrays, SparseArrays, Printf, Test, Random, QuadGK
 using SpecialFunctions: besselj0, besselj
 import FMM2D, FMM3D
-using OpenSurfaces: _to2xN, _to3xN, _mhK01
+using OpenSurfaces: _to2xN, points3xN, _mhK01
 using SpecialFunctions: besselk
 
 relerr(a::Vector{Vec2}, b::Vector{Vec2}) = norm(reinterpret(Float64, a) - reinterpret(Float64, b)) / norm(reinterpret(Float64, b))
@@ -71,7 +71,7 @@ end
         Jl = hcat((Ul(r + Vec2(hh, 0)) - Ul(r - Vec2(hh, 0))) / 2hh, (Ul(r + Vec2(0, hh)) - Ul(r - Vec2(0, hh))) / 2hh)
         @test v.gradtarg[:, :, k] ≈ Jl' rtol = 1e-6
     end
-    w = FMM3D.stfmm3d(1e-15, _to3xN([y]); stoklet=_to3xN([f]), targets=_to3xN(xs), ppregt=1)
+    w = FMM3D.stfmm3d(1e-15, points3xN([y]); stoklet=points3xN([f]), targets=points3xN(xs), ppregt=1)
     for (k, x) in enumerate(xs)
         r = x - y; ρ = norm(r)
         @test Vec2(w.pottarg[1:2, k]) ≈ (I / ρ + r * r' / ρ^3) * f / (8π) rtol = 1e-13

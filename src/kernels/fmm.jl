@@ -47,14 +47,6 @@ end
 """Vector{Vec2} → 2×N Array{Float64} (fresh copy, as required by the Fortran libraries)."""
 _to2xN(v::AbstractVector{Vec2}) = reshape(collect(reinterpret(Float64, v)), 2, length(v))
 
-function _to3xN(v::AbstractVector{Vec2})
-    A = zeros(3, length(v))
-    @inbounds for i in eachindex(v)
-        A[1, i] = v[i][1]; A[2, i] = v[i][2]
-    end
-    A
-end
-
 _fromNx(A::AbstractMatrix) = [Vec2(A[1, i], A[2, i]) for i in axes(A, 2)]
 
 # ---------------------------------------------------------------------------------------
@@ -195,12 +187,12 @@ function stokes3d_plane_apply(src::AbstractVector{Vec2}, f::AbstractVector{Vec2}
     length(f) == length(src) || throw(DimensionMismatch("length(f) != length(src)"))
     ntrg = trg === nothing ? length(src) : length(trg)
     (ntrg == 0 || isempty(src)) && return (u=zeros(Vec2, ntrg), uz_max=0.0)
-    S = _to3xN(src); F = _to3xN(f)
+    S = points3xN(src); F = points3xN(f)
     if trg === nothing
         v = FMM3D.stfmm3d(Float64(eps), S; stoklet=F, ppreg=1)
         U = v.pot
     else
-        v = FMM3D.stfmm3d(Float64(eps), S; stoklet=F, targets=_to3xN(trg), ppregt=1)
+        v = FMM3D.stfmm3d(Float64(eps), S; stoklet=F, targets=points3xN(trg), ppregt=1)
         U = v.pottarg
     end
     v.ier == 0 || error("FMM3D.stfmm3d returned ier = $(v.ier)")

@@ -81,7 +81,7 @@ _check_scale(ℓ) = (0 < ℓ < Inf) ||
 end
 
 """Unit tangent τ of B at s and the column height h (normal to Γ), from B′(s) and T(s) − B(s)."""
-@inline function _edge_frame(dB::Vec2, TmB::Vec2)
+@inline function edge_frame(dB::Vec2, TmB::Vec2)
     e = dB / sqrt(dB[1]^2 + dB[2]^2)
     e, abs(e[1] * TmB[2] - e[2] * TmB[1])
 end
@@ -89,7 +89,7 @@ end
 """Smooth t-weights of one column with the profile: ω_j = ∫ (1+t)^{-1/2} ψ((1+t)h/(2ℓ)) ℓ_j(t) dt (ℓ_j: Lagrange basis
 of `rtw`), by composite Gauss–Legendre in σ = √((1+t)/2), graded towards σ = 0. With ψ ≡ 1 these are the Gauss–Jacobi
 weights. (The tangential weights of a tangential profile, the weights of every component for a scalar one.)"""
-function _tangential_tweights(tw::EdgeWeight, rtw::_Rule, h::Float64)
+function tangential_tweights(tw::EdgeWeight, rtw::_Rule, h::Float64)
     p = length(rtw.x)
     g = gl_rule(12)
     ω = zeros(p); L = zeros(p)
@@ -148,7 +148,7 @@ end
 
 """The 2×2 source weight of node j (w I, w I + (wt − w) τ τᵀ on a tangentially weighted node, wt I with a scalar
 weight)."""
-@inline function _source_weight(ad, j::Int)
+@inline function source_weight(ad, j::Int)
     w = ad.w[j]
     ad.tw === nothing && return SMatrix{2,2,Float64,4}(w, 0, 0, w)
     ad.tw.scalar && return SMatrix{2,2,Float64,4}(ad.wt[j], 0, 0, ad.wt[j])

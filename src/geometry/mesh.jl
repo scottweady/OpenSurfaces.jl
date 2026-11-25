@@ -459,13 +459,18 @@ end
 # gmsh's mesh-size callback must be a plain function (closures are not supported by
 # @cfunction on all platforms), so its data lives here; calls are serialized by _GMSH_LOCK.
 const _GMSH_LOCK = ReentrantLock()
-const _GMSH_W = Ref(Vec2[])
-const _GMSH_L = Ref(Float64[])
-const _GMSH_PAR = Ref((Inf, 0.5, 0.6))     # (interior_size, size_factor, grading)
+struct _GmshSize                            # the data of the size callback: W, ℓ_k, interior_size, size_factor, grading
+    W::Vector{Vec2}
+    ℓ::Vector{Float64}
+    f0::Float64
+    sf::Float64
+    gr::Float64
+end
+const _GMSH_SIZE = Ref(_GmshSize(Vec2[], Float64[], Inf, 0.5, 0.6))    # set and cleared under _GMSH_LOCK
 
 function _gmsh_size(dim, tag, x, y, z, lc)
-    W = _GMSH_W[]; ℓ = _GMSH_L[]; f0, sf, gr = _GMSH_PAR[]
-    f = f0
+    d = _GMSH_SIZE[]; W = d.W; ℓ = d.ℓ; sf = d.sf; gr = d.gr
+    f = d.f0
     @inbounds for k in eachindex(W)
         f = min(f, sf * ℓ[k] + gr * hypot(W[k][1] - x, W[k][2] - y))
     end
@@ -495,7 +500,7 @@ function _interior_gmsh(W::Vector{Vec2}, ℓ::Vector{Float64}; loops::AbstractVe
     end
     pts = Vec2[]; quads = NTuple{4,Int}[]; tris = NTuple{3,Int}[]
     lock(_GMSH_LOCK) do
-        _GMSH_W[] = W; _GMSH_L[] = ℓ; _GMSH_PAR[] = (Float64(interior_size), Float64(size_factor), Float64(grading))
+        _GMSH_SIZE[] = _GmshSize(W, ℓ, Float64(interior_size), Float64(size_factor), Float64(grading))
         gmsh.initialize(String[], false, false)
         try
             gmsh.option.setNumber("General.Terminal", 0)
@@ -548,6 +553,7 @@ function _interior_gmsh(W::Vector{Vec2}, ℓ::Vector{Float64}; loops::AbstractVe
             end
         finally
             gmsh.finalize()
+            _GMSH_SIZE[] = _GmshSize(Vec2[], Float64[], Inf, 0.5, 0.6)     # no mesh data kept alive between calls
         end
     end
     # orientation and convexity

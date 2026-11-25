@@ -9,7 +9,7 @@
 # is summed directly over the pairs closer than ρc (where the kernel's tail carries less than eps of its integral),
 # with the deep near corrections (ℓ is smooth, so it needs none, but it has a self term where a film node is also a
 # source node: ℓ(0)). A remainder whose symbol decays only algebraically (a screened kernel e^{−κρ}/(4πρ): ℓ has a cone
-# at ρ = 0) takes the near corrections of the whole kernel instead (`SymbolKernel` decay, src/evaluators/evaluator.jl).
+# at ρ = 0) takes the near corrections of the whole kernel instead (`SymbolKernel` decay, `_whole_corrections` in src/evaluators/kernel_forms.jl).
 
 struct SingleLayer3D
     ad::AreaDisc
