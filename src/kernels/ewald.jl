@@ -79,7 +79,7 @@ small enough for the grid to resolve it on its `scale`.
 `whole = true`: `remainder` is a tensor `SymbolKernel` K with base `Stokeslet3D(; μ_3D)` (its remainder in absolute
 units, any decay), and the plan sums K itself, coincident pairs skipped (R split by weight, `_split_w`).
 
-`μ_2D` (finite): the plan sums G2(·; μ_2D) + G3(·; μ_3D) (`StokesKernel`), the 2D Stokeslet split by Hasimoto's
+`μ_2D` (finite): the plan sums G2(·; μ_2D) + G3(·; μ_3D) (`FilmStokeslet`), the 2D Stokeslet split by Hasimoto's
 screening as in `FilmEwald`; `μ_3D = Inf` then leaves G2 alone.
 """
 function EwaldStokes3D(src::AbstractVector{Vec2}, trg=nothing; μ_3D::Real=1.0, remainder=nothing, tol::Real=DEFAULT_TOL,
@@ -291,12 +291,12 @@ end
 """
     EwaldLaplace3D(src, trg=nothing; remainder=nothing, out=:value, nd=1, tol=DEFAULT_TOL, σ=nothing, nneigh=150)
 
-Plan for u(xᵢ) = Σⱼ qⱼ / (4π|xᵢ − yⱼ|) (`LaplaceKernel3D`) with fixed source points `src` in the plane and targets
+Plan for u(xᵢ) = Σⱼ qⱼ / (4π|xᵢ − yⱼ|) (`Laplace3D`) with fixed source points `src` in the plane and targets
 `trg` (`nothing`: targets = sources). Coincident pairs are skipped, as by FMM3D and the direct sum: i = j, explicit
 targets that sit exactly on a source, and duplicated source points. σ defaults to the value giving about `nneigh`
 short-range neighbors per target. Apply with `ewald_apply(E, q)` (q includes the quadrature weights).
 
-`remainder`: a scalar `SymbolKernel` K with base `LaplaceKernel3D()`: the plan sums K itself (1/(4πρ) plus its
+`remainder`: a scalar `SymbolKernel` K with base `Laplace3D()`: the plan sums K itself (1/(4πρ) plus its
 remainder R, which may decay algebraically), coincident pairs skipped; R is split by weight (`_split_w`).
 
 `out = :gradient`: the in-plane gradient ∇ₓu (`GradientKernel`; the multiplier times ik, the short range
@@ -320,8 +320,8 @@ function EwaldLaplace3D(src::AbstractVector{Vec2}, trg=nothing; remainder=nothin
     R = remainder
     iv = ig = 0
     if R isa SymbolKernel
-        !R.tensor && R.base isa LaplaceKernel3D && :value in R.outputs ||
-            throw(ArgumentError("EwaldLaplace3D: the remainder is a scalar SymbolKernel with base LaplaceKernel3D " *
+        !R.tensor && R.base isa Laplace3D && :value in R.outputs ||
+            throw(ArgumentError("EwaldLaplace3D: the remainder is a scalar SymbolKernel with base Laplace3D " *
                                 "and the output :value"))
         out === :gradient && !(:gradient in R.outputs) &&
             throw(ArgumentError("EwaldLaplace3D: out = :gradient needs the remainder's output :gradient"))

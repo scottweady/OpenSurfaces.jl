@@ -49,7 +49,7 @@ Tables of `SymbolKernel` remainders against their closed forms, by the number of
 ``n_q``:
 
 - an exponentially decaying pair, ``e^{-ck}/k \leftrightarrow 1/(2\pi\sqrt{\rho^2 + c^2})``, scalar and tensor;
-- the screened kernel ``e^{-\kappa\rho}/4\pi\rho`` on the base `LaplaceKernel3D()`, whose remainder decays only
+- the screened kernel ``e^{-\kappa\rho}/4\pi\rho`` on the base `Laplace3D()`, whose remainder decays only
   algebraically in ``k``.
 
 ![Symbol table error against the Chebyshev points per panel](../assets/validation-symbol-light.png)

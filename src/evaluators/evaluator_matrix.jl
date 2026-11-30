@@ -11,7 +11,7 @@ function _pair_kernel(E::Evaluator)
     if F isa _LocalFar
         W = _WholeKernel(K, R)
         cut = r -> (norm(r) < F.ρc ? W(r) : zero(Mat2))
-        self = K isa LaplaceKernel3D && !F.whole ? (l = R.table(0.0)[1]; Mat2(l, 0, 0, l)) : nothing
+        self = K isa Laplace3D && !F.whole ? (l = R.table(0.0)[1]; Mat2(l, 0, 0, l)) : nothing
         return cut, self
     end
     R === nothing && return K, nothing

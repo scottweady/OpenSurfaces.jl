@@ -6,12 +6,12 @@
 # weight as for a whole `SymbolKernel` (src/kernels/ewald.jl).
 
 """
-    GradientKernel(LaplaceKernel3D())
+    GradientKernel(Laplace3D())
     GradientKernel(K::SymbolKernel)
-    GradientKernel(LaplaceKernel3D(), R::LogSplitKernel)
+    GradientKernel(Laplace3D(), R::LogSplitKernel)
 
 The in-plane gradient ∇ₓK(x − y) of a radial scalar kernel K = 1/(4πρ) + R(ρ): R = 0; R the remainder of a scalar
-`SymbolKernel` with base `LaplaceKernel3D()` and the outputs `:value` and `:gradient` (K the whole kernel); or R a
+`SymbolKernel` with base `Laplace3D()` and the outputs `:value` and `:gradient` (K the whole kernel); or R a
 real `LogSplitKernel` A(ρ) log ρ + B(ρ) (a log at ρ = 0, which a SymbolKernel's Hankel table cannot hold; valid on
 [0, ρmax], which must reach the largest distance used, the Ewald window included). A vector kernel (`kernel_shape`
 (2, 1)): the potential of a scalar density f is ∇ S_K[f], a principal value at targets inside a panel.
@@ -25,18 +25,18 @@ struct GradientKernel{R}
     iv::Int                      # SymbolKernel: the indices of :value and :gradient in its outputs
     ig::Int
 end
-GradientKernel(::LaplaceKernel3D) = GradientKernel{Nothing}(nothing, 0, 0)
+GradientKernel(::Laplace3D) = GradientKernel{Nothing}(nothing, 0, 0)
 function GradientKernel(K::SymbolKernel)
-    (!K.tensor && K.base isa LaplaceKernel3D) ||
-        throw(ArgumentError("GradientKernel: a SymbolKernel must be scalar with base LaplaceKernel3D"))
+    (!K.tensor && K.base isa Laplace3D) ||
+        throw(ArgumentError("GradientKernel: a SymbolKernel must be scalar with base Laplace3D"))
     iv = findfirst(==(:value), K.outputs); ig = findfirst(==(:gradient), K.outputs)
     (iv === nothing || ig === nothing) &&
         throw(ArgumentError("GradientKernel: the SymbolKernel needs the outputs :value and :gradient"))
     GradientKernel{typeof(K)}(K, iv, ig)
 end
-GradientKernel(::LaplaceKernel3D, R::LogSplitKernel{Float64}) = GradientKernel{typeof(R)}(R, 0, 0)
-GradientKernel(K, R...) = throw(ArgumentError("GradientKernel: LaplaceKernel3D(), a scalar SymbolKernel with base " *
-                                              "LaplaceKernel3D, or LaplaceKernel3D() and a real LogSplitKernel " *
+GradientKernel(::Laplace3D, R::LogSplitKernel{Float64}) = GradientKernel{typeof(R)}(R, 0, 0)
+GradientKernel(K, R...) = throw(ArgumentError("GradientKernel: Laplace3D(), a scalar SymbolKernel with base " *
+                                              "Laplace3D, or Laplace3D() and a real LogSplitKernel " *
                                               "(got $(typeof(K)) $(typeof.(R)))"))
 
 # the remainder's value R(ρ) and R′(ρ)/ρ

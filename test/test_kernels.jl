@@ -165,7 +165,7 @@ end
 end
 
 relmax(u, v) = maximum(norm.(u .- v)) / maximum(norm.(v))
-@testset "Laplace Ewald (LaplaceKernel3D) vs the direct sum: coincident and duplicated points skipped" begin
+@testset "Laplace Ewald (Laplace3D) vs the direct sum: coincident and duplicated points skipped" begin
     lap(src, q, T) = [sum((x == y ? 0.0 : q[j] / (4π * norm(x - y))) for (j, y) in enumerate(src)) for x in T]
     rel(a, b) = norm(a - b) / norm(b)
     rng = MersenneTwister(16)
@@ -185,15 +185,15 @@ relmax(u, v) = maximum(norm.(u .- v)) / maximum(norm.(v))
     σ = [1 + x[1] - x[2]^2 for x in ad.x]
     for density in (:stored, :smooth)
         kw = (; density, targets=(:area, :boundary), bd, tol=1e-8, eps=1e-10)
-        a = Evaluator(LaplaceKernel3D(), ad; fast=:ewald, kw...)(σ)
-        b = Evaluator(LaplaceKernel3D(), ad; fast=:direct, kw...)(σ)
+        a = Evaluator(Laplace3D(), ad; fast=:ewald, kw...)(σ)
+        b = Evaluator(Laplace3D(), ad; fast=:direct, kw...)(σ)
         e = max(rel(a[1], b[1]), rel(a[2], b[2]))
         @printf("Laplace Ewald evaluator (%s, area + boundary) against direct: %.1e\n", density, e)
         @test e < 1e-10
     end
-    E = Evaluator(LaplaceKernel3D(), ad; fast=:ewald, eps=1e-8)
+    E = Evaluator(Laplace3D(), ad; fast=:ewald, eps=1e-8)
     @test_throws ArgumentError E(σ; eps=1e-6)
-    @test_throws ArgumentError Evaluator(LaplaceKernel3D(), ad; plan=EwaldStokes3D(ad.x))
+    @test_throws ArgumentError Evaluator(Laplace3D(), ad; plan=EwaldStokes3D(ad.x))
 end
 
 @testset "2D radial Ewald (log ρ, K₀) vs the direct sum, values and gradients" begin
@@ -211,12 +211,12 @@ end
         @printf("2D Ewald %-4s k %.1f tol %.0e: value self %.1e, targets %.1e; gradient %.1e\n", kind, k, tol, e1, e2, e3)
         @test max(e1, e2) < tol && e3 < 5tol
     end
-    # the evaluator with fast = :ewald against the direct sum (one target set: MHNormalKernel's normals are per target)
+    # the evaluator with fast = :ewald against the direct sum (one target set: ModHelmholtzNormal2D's normals are per target)
     p = 10
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.75sin(θ)), p; tol=1e-6), p)
     σ = [1 + x[1] - x[2]^2 for x in ad.x]
     nrm = [normalize(Vec2(x[1] + 0.1, x[2])) for x in ad.x]
-    for K in (LaplaceKernel2D(), LaplaceGradient2D(), BiharmonicGradient2D(; κ=0.3), MHKernel(2.0), MHNormalKernel(2.0, nrm))
+    for K in (Laplace2D(), LaplaceGradient2D(), BiharmonicGradient2D(; κ=0.3), ModHelmholtz2D(2.0), ModHelmholtzNormal2D(2.0, nrm))
         a = Evaluator(K, ad; fast=:ewald, tol=1e-8, eps=1e-10)(σ); b = Evaluator(K, ad; fast=:direct, tol=1e-8)(σ)
         e = rel(a, b)
         @printf("2D Ewald evaluator %-22s against direct: %.1e\n", nameof(typeof(K)), e)

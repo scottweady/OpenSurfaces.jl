@@ -107,32 +107,37 @@ panel_sides
 
 ### Closed forms
 
+The kernel types: the callables an `Evaluator` takes, named by equation and dimension.
+
 ```@docs
-G2
-G3
-P2
-T2
-stress2
-LaplaceKernel2D
+Stokeslet3D
+FilmStokeslet
+StokesTraction2D
+Laplace3D
+Laplace2D
 LaplaceGradient2D
 BiharmonicGradient2D
-MHKernel
-MHNormalKernel
+ModHelmholtz2D
+ModHelmholtzNormal2D
 ```
 
-The standard kernel types the quadrature dispatches on (not exported):
+The point formulas of the Stokes kernels, in the papers' notation: plain functions of ``r = x - y`` that return the
+2×2 block (or the pressure row), not kernels to pass to an `Evaluator`. `G3` is the formula of `Stokeslet3D`, `G2`
+that of the 2D Stokeslet (`FilmStokeslet(μ_2D, Inf)`), `T2` that of `StokesTraction2D`; `P2` and `stress2` give the
+pressure and the stress of the 2D Stokeslet.
 
 ```@docs
-OpenSurfaces.StokesKernel
-OpenSurfaces.TractionKernel
+G3
+G2
+P2
+stress2
+T2
 ```
 
 ### Kernels from Fourier symbols
 
 ```@docs
 SymbolKernel
-Stokeslet3D
-LaplaceKernel3D
 kernel_symbol
 kernel_remainder
 remainder_tensor
@@ -196,11 +201,11 @@ line_correction
 line_potential_eval
 line_smooth_matrix
 log_product_weights
-slp2d_correction
-slp2d_self_correction
-slp2d_velocity_matrix
-slp2d_eval
-slp2d_traction_eval
+stokes2d_slp_correction
+stokes2d_slp_self_correction
+stokes2d_slp_velocity_matrix
+stokes2d_slp_eval
+stokes2d_slp_traction_eval
 traction_self_matrix
 ```
 
@@ -230,7 +235,5 @@ VolumePotentials
 volume_grad
 volume_bgrad
 volume_potential
-SingleLayer3D
-single_layer
 torsion_weight
 ```

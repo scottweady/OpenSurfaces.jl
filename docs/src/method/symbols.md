@@ -26,11 +26,11 @@ remainder is added to Ewald's long-range multiplier, as a local sum, or through 
 
 ```julia
 H = 0.3     # 3D Laplace over a layer of depth H: tanh(kH)/(2k)
-K = SymbolKernel(k -> tanh(k * H) / (2k); base = LaplaceKernel3D(), scale = H, outputs = (:value,),
+K = SymbolKernel(k -> tanh(k * H) / (2k); base = Laplace3D(), scale = H, outputs = (:value,),
                  remainder = k -> -1 / (k * (exp(2k * H) + 1)))
 K(Vec2(0.1, 0.2))             # 1/(4πρ) + R(ρ)
 kernel_remainder(K, 0.5)      # R alone
-E = Evaluator(LaplaceKernel3D(), ad; remainder = K)
+E = Evaluator(Laplace3D(), ad; remainder = K)
 ```
 
 ## Conditions

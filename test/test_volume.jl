@@ -44,7 +44,7 @@ end
     end
     K0 = 1.3476268494                     # γ_E − ∫₀^∞ (Φ(s) − 1_{s>1}) ds/s
     H, tol = 0.5, 1e-7; c0 = -1 + 2K0 - 2log(2H)
-    rem(far) = SymbolKernel(k -> Φ(k * H) / k^4; base=LaplaceKernel3D(), scale=H, outputs=(:gradient,), regularize=true,
+    rem(far) = SymbolKernel(k -> Φ(k * H) / k^4; base=Laplace3D(), scale=H, outputs=(:gradient,), regularize=true,
                             remainder=k -> (Φ(k * H) - 1) / k^4, q=24, nq=20,
                             far=far ? (ρ -> (-(2log(ρ) + c0) / 8π,)) : nothing)
     p = 10

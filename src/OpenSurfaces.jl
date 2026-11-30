@@ -4,11 +4,11 @@
 Singular integrals on flat open surfaces Ω ⊂ R² (the plane z = 0) and on their edges Γ = ∂Ω: the
 geometry and meshes, the standard kernels and kernels built from Fourier symbols (`SymbolKernel`), the local
 quadrature corrections, the fast sums (FMM, Ewald + NUFFT, smooth convolution) and the evaluators built from them
-(`Evaluator`, `VolumePotentials`, `SingleLayer3D`). Nothing here knows a physical model: a model passes its own
+(`Evaluator`, `VolumePotentials`). Nothing here knows a physical model: a model passes its own
 kernels in, as callables or as `SymbolKernel`s (a finite depth, an embedded membrane).
 
 Kernel contract:
-- A point kernel is a callable `K(r)`, or `K(i, r)` when it depends on the target `i` (as `TractionKernel`
+- A point kernel is a callable `K(r)`, or `K(i, r)` when it depends on the target `i` (as `StokesTraction2D`
   does through its normals). The quadrature accepts any callable (`_wrap_kernel` checks for `K(i, r)`).
 - It returns a value convertible to `Mat2`. Several scalar kernels may share the slots if documented (the
   volume potentials use row 1).
@@ -16,7 +16,7 @@ Kernel contract:
   regular there.
 - Closed forms with parameters (`G2(r; μ_2D)`, `G3(r; μ_3D)`) and two-argument forms (`T2(r, n)`,
   `stress2(r, f)`) are functions; the standard kernels the quadrature and the evaluators dispatch on are types
-  (`StokesKernel`, `TractionKernel`).
+  (`FilmStokeslet`, `StokesTraction2D`).
 - Model kernels live with their formulations (in the code that uses this package) and are passed in.
 """
 module OpenSurfaces
@@ -67,7 +67,6 @@ include("evaluators/far_field.jl")
 include("evaluators/evaluator_matrix.jl")
 include("evaluators/torsion.jl")
 include("evaluators/volume.jl")
-include("evaluators/single_layer.jl")
 include("evaluators/complex.jl")
 
 # FINUFFT links the same libfftw3 as FFTW.jl, which (with Julia threads > 1) installs a callback that runs FFTW's
@@ -96,23 +95,23 @@ export Vec2, Mat2, Rule1D, SqrtRule1D, sqrt_rule, weighted_rule, edge_sqrt, gl_r
        film_drops, mesh_quality, local_feature_size, curve_area, curve_length, panel_length, ndrops,
        interpolate_nodal, panel_gradients, PanelSides, panel_sides, unweighted_copy, to_unweighted, points2xN, vec2s, points3xN
 # kernels and fast sums
-export G2, G3, P2, T2, stress2, StokesKernel, TractionKernel, OtherDrop, SRMat, one_minus_j0_over_z2, LaplaceKernel2D, LaplaceGradient2D, BiharmonicGradient2D, MHKernel, MHNormalKernel,
+export G2, G3, P2, T2, stress2, FilmStokeslet, StokesTraction2D, OtherDrop, SRMat, one_minus_j0_over_z2, Laplace2D, LaplaceGradient2D, BiharmonicGradient2D, ModHelmholtz2D, ModHelmholtzNormal2D,
        stokes2d_apply, stokes2d_direct, stokes3d_plane_apply, stokes3d_plane_direct,
        interleave, deinterleave, SmoothConvolution, smooth_apply, EwaldStokes3D, EwaldLaplace3D, RadialEwald2D, ewald_apply, FilmEwald,
        film_ewald_apply, ewald_spread, ewald_velocity, ewald_traction, ewald_velocity3d_boundary,
        ewald_velocity_boundary
 # kernels from Fourier symbols
-export SymbolKernel, RadialTable, LogSplitKernel, log_split, kernel_value, kernel_derivative, Stokeslet3D, LaplaceKernel3D, kernel_symbol, kernel_remainder, remainder_tensor,
+export SymbolKernel, RadialTable, LogSplitKernel, log_split, kernel_value, kernel_derivative, Stokeslet3D, Laplace3D, kernel_symbol, kernel_remainder, remainder_tensor,
        table_range, kernel_integral, cached_kernel, GradientKernel
 # quadrature
-export LineQuad, line_near_lists, line_near_panels!, line_panel_weights!, line_correction, slp2d_correction, slp2d_self_correction,
-       slp2d_velocity_matrix, traction_self_matrix, line_smooth_matrix, line_potential_eval, slp2d_eval,
-       slp2d_traction_eval, log_product_weights, AreaUpsampling, upsample, area_correction, area_local_weights,
+export LineQuad, line_near_lists, line_near_panels!, line_panel_weights!, line_correction, stokes2d_slp_correction, stokes2d_slp_self_correction,
+       stokes2d_slp_velocity_matrix, traction_self_matrix, line_smooth_matrix, line_potential_eval, stokes2d_slp_eval,
+       stokes2d_slp_traction_eval, log_product_weights, AreaUpsampling, upsample, area_correction, area_local_weights,
        AreaQuadOpts, boundary_target_info, panel_preimage
 # evaluators
 export EdgeWeight, TangentialEdgeWeight, ScalarEdgeWeight, edge_psi, with_scale, source_strengths, point_density,
        source_weight, tangential_tweights, edge_frame
 export Evaluator, ComplexEvaluator, evaluator_matrix, smooth_weights, local_blocks, panel_groups, kernel_shape, VolumePotentials, volume_grad, volume_bgrad, volume_potential,
-       SingleLayer3D, single_layer, torsion_weight
+       torsion_weight
 
 end

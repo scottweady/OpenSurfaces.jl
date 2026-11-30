@@ -1,5 +1,5 @@
 # A kernel from its Fourier symbol: the screened kernel e^{−κρ}/(4πρ), symbol 1/(2√(k² + κ²)), as a `SymbolKernel`
-# on the base `LaplaceKernel3D()` (symbol 1/(2k)): the remainder ℓ(ρ) = (e^{−κρ} − 1)/(4πρ) is tabulated by a
+# on the base `Laplace3D()` (symbol 1/(2k)): the remainder ℓ(ρ) = (e^{−κρ} − 1)/(4πρ) is tabulated by a
 # Hankel transform of Δ = 1/(2√(k² + κ²)) − 1/(2k). Its table against the closed form, then S_κ[1] on the unit disc
 # against the polar-ray reference (1/4π) ∫ (1 − e^{−κ ρmax(φ)})/κ dφ (trapezoid rule in φ, spectrally accurate).
 # Δ decays algebraically (≈ −κ²/(4k³)), so the constructor extends its k grid (64× at most) and warns that the
@@ -9,7 +9,7 @@ using OpenSurfaces, LinearAlgebra, Printf
 
 κ = 4.0
 Δ(k) = (s = sqrt(k^2 + κ^2); -κ^2 / (2k * s * (k + s)))         # the remainder without cancellation at large k
-K = SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=LaplaceKernel3D(), scale=1 / κ, outputs=(:value,), remainder=Δ)
+K = SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=Laplace3D(), scale=1 / κ, outputs=(:value,), remainder=Δ)
 ℓ(ρ) = ρ == 0 ? -κ / 4π : expm1(-κ * ρ) / (4π * ρ)
 ρs = range(0, 0.99table_range(K), length=2000)
 @printf("table of ℓ on [0, %.2f]: max error %.1e (relative to |ℓ(0)| = κ/4π), %.1e for ρ ≥ 0.1\n", table_range(K),
@@ -26,7 +26,7 @@ end for φ in 2π .* (0:M-1) ./ M) * (2π / M) / 4π
 _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), 10), 10)
 idx = 1:7:length(ad); u0 = ref.(ad.x[idx])
 for tol in (1e-6, 1e-8)
-    u = single_layer(SingleLayer3D(ad; tol, remainder=K), ones(length(ad)))
+    u = Evaluator(Laplace3D(), ad; density=:smooth, tol, remainder=K)(ones(length(ad)))
     @printf("S_κ[1] on the disc (tol %.0e): max relative error against polar rays %.1e\n", tol,
             maximum(abs.(u[idx] .- u0)) / maximum(abs, u0))
 end

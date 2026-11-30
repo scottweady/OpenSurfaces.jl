@@ -1,5 +1,5 @@
 # LogSplitKernel: tables of K = A log ρ + B against the functions they tabulate; real and imaginary parts; as a line
-# kernel with targets on Γ (against MHKernel, the same K0/2π through its own split); in ComplexEvaluator (against
+# kernel with targets on Γ (against ModHelmholtz2D, the same K0/2π through its own split); in ComplexEvaluator (against
 # the same kernel as a plain closure).
 using OpenSurfaces, LinearAlgebra, Random, Test
 import SpecialFunctions: besselk, besseli
@@ -33,14 +33,14 @@ Bc(ρ) = im * ρ + 0.3 + exp(-ρ)
     @test_throws ArgumentError LogSplitKernel(A0, B0, 0.0)
 end
 
-@testset "LogSplitKernel as a line kernel on Γ (against MHKernel), and in ComplexEvaluator" begin
+@testset "LogSplitKernel as a line kernel on Γ (against ModHelmholtz2D), and in ComplexEvaluator" begin
     p = 8
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.2cos(θ), 0.8sin(θ)), p), p)
     λ = randn(Xoshiro(3), length(bd))
     K = LogSplitKernel(A0, B0, 2.5; tol=1e-10)
     for X in (bd.x, ad.x)
         u = Evaluator(K, bd; targets=X, fast=:direct)(λ)
-        v = Evaluator(MHKernel(κ), bd; targets=X, fast=:direct)(λ)
+        v = Evaluator(ModHelmholtz2D(κ), bd; targets=X, fast=:direct)(λ)
         @test norm(u - v) <= 1e-8 * norm(v)
     end
     Kc = LogSplitKernel(Ac, Bc, 2.5; tol=1e-10)

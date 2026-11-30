@@ -45,9 +45,9 @@ over a layer of depth ``H``:
 
 ```julia
 H = 0.3
-K = SymbolKernel(k -> tanh(k * H) / (2k); base = LaplaceKernel3D(), scale = H, outputs = (:value,),
+K = SymbolKernel(k -> tanh(k * H) / (2k); base = Laplace3D(), scale = H, outputs = (:value,),
                  remainder = k -> -1 / (k * (exp(2k * H) + 1)))
-S = SingleLayer3D(ad; remainder = K)
+S = Evaluator(Laplace3D(), ad; density=:smooth, remainder = K)
 ```
 
 See [Kernels from Fourier symbols](@ref method-symbols).
@@ -58,13 +58,13 @@ See [Kernels from Fourier symbols](@ref method-symbols).
 on the film, a `Vec2` per target from a scalar density.
 
 ```julia
-G = GradientKernel(LaplaceKernel3D())
+G = GradientKernel(Laplace3D())
 E = Evaluator(G, ad; tol = 1e-8)
 g = E(1 ./ ad.wfac)                             # ∇S[1] on the unit disc
 ```
 
 ``R`` is the remainder of a `SymbolKernel` (`GradientKernel(K)`) or a `LogSplitKernel`
-(`GradientKernel(LaplaceKernel3D(), R)`). Several densities share one Ewald pass:
+(`GradientKernel(Laplace3D(), R)`). Several densities share one Ewald pass:
 
 ```julia
 plan = EwaldLaplace3D(ad.x; out = :gradient, nd = 2, tol = 1e-8)

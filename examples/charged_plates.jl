@@ -15,7 +15,7 @@ sq = discretize_curve(square(Vec2(2.9, 0.4), 0.9), p)
 bd, ad, _ = build_mesh([[disc], [ell, reverse_curve(hole)], [sq]], p)
 @printf("%d plates, %d area nodes\n", ndrops(ad), length(ad))
 
-E = Evaluator(LaplaceKernel3D(), ad; fast=:direct)        # stored (edge-weighted) density
+E = Evaluator(Laplace3D(), ad; fast=:direct)        # stored (edge-weighted) density
 F = lu(evaluator_matrix(E))
 C = zeros(3, 3); σ = []
 for j in 1:3

@@ -30,8 +30,8 @@ pans = discretize_curve(θ -> Vec2(cos(θ), sin(θ)), 10)
 bd, ad, _ = build_mesh(pans, 10)
 
 # the 3D Laplace single layer of a unit density on the disc: S[1] = E(r²)/π (complete elliptic integral)
-S = SingleLayer3D(ad)
-u = single_layer(S, ones(length(ad)))       # within 8e-9 of E(r²)/π at the default tol
+S = Evaluator(Laplace3D(), ad; density=:smooth)
+u = S(ones(length(ad)))    # within 8e-9 of E(r²)/π at the default tol
 ```
 
 ## Where to go next

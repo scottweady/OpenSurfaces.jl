@@ -52,7 +52,7 @@ csv("gallery_curves.csv", ("curve", "x", "y"),
     [(c, x[1], x[2]) for (c, pans) in enumerate((outer, hole1, hole2, drop2)) for P in pans for s in range(-1, 1, length=16)
      for x in (curve_eval(P, s)[1],)])
 # the 3D Laplace single layer of a unit density on the film, interpolated to a grid (NaN outside the film)
-u = single_layer(SingleLayer3D(ad), ones(length(ad)))
+u = Evaluator(Laplace3D(), ad; density=:smooth)(ones(length(ad)))
 xs = range(-1.65, 3.25, length=490); ys = range(-1.05, 1.05, length=211)
 pts = [Vec2(x, y) for y in ys for x in xs]
 ug = interpolate_nodal(ad, u, pts; outside=NaN)
@@ -67,11 +67,11 @@ for p in (6, 8, 10, 12, 14)
     pans = discretize_curve(circle, p; tol=1.0, nstart=16, lfs_factor=Inf)     # 16 panels whatever p
     bd, ad, _ = build_mesh(pans, p)
     r = norm.(ad.x); tol = 1e-10
-    push!(rows, (p, "S[1] = E(r²)/π", maximum(abs.(single_layer(SingleLayer3D(ad; tol), ones(length(ad))) .-
+    push!(rows, (p, "S[1] = E(r²)/π", maximum(abs.(Evaluator(Laplace3D(), ad; density=:smooth, tol)(ones(length(ad))) .-
                                                     SpecialFunctions.ellipe.(r .^ 2) ./ π))))
     f = (1 ./ sqrt.(max.(1 .- r .^ 2, 0))) ./ ad.wfac                         # 1/√(1 − r²), stored density
-    push!(rows, (p, "S[1/ω] = π/4", maximum(abs.(Evaluator(LaplaceKernel3D(), ad; tol)(f) .- π / 4))))
-    push!(rows, (p, "S[1/ω] = π/4 on Γ", maximum(abs.(Evaluator(LaplaceKernel3D(), ad; targets=bd.x, tol)(f) .- π / 4))))
+    push!(rows, (p, "S[1/ω] = π/4", maximum(abs.(Evaluator(Laplace3D(), ad; tol)(f) .- π / 4))))
+    push!(rows, (p, "S[1/ω] = π/4 on Γ", maximum(abs.(Evaluator(Laplace3D(), ad; targets=bd.x, tol)(f) .- π / 4))))
     F = [Vec2(1 / (2π * sqrt(max(1 - norm(x)^2, 0))), 0) / w for (x, w) in zip(ad.x, ad.wfac)]
     push!(rows, (p, "Stokeslet, rigid disc", maximum(norm.(Evaluator(Stokeslet3D(; μ_3D=2.0), ad; tol)(F) .- Ref(Vec2(3 / 32, 0))))))
 end
@@ -88,15 +88,15 @@ for p in (4, 6, 8, 10, 12, 14, 16)
     bc = BoundaryDisc(discretize_curve(circle, p; tol=1.0, nstart=12, lfs_factor=Inf), p)
     cm = [cos(m * atan(x[2], x[1])) for x in bc.x]
     Y = [r * Vec2(cos(θ), sin(θ)) for θ in range(0.01, 2π, length=60) for r in (0.9, 0.99, 1 - 1e-4, 1 - 1e-6, 1 - 1e-8)]
-    uY = Evaluator(LaplaceKernel2D(), bc; targets=Y, tol)(cm)
+    uY = Evaluator(Laplace2D(), bc; targets=Y, tol)(cm)
     push!(rows, (p, "Laplace, near Γ", maximum(abs(uY[i] + norm(Y[i])^m * cos(m * atan(Y[i][2], Y[i][1])) / 2m) for i in eachindex(Y))))
-    push!(rows, (p, "Laplace, on Γ", maximum(abs.(Evaluator(LaplaceKernel2D(), bc; targets=bc.x, tol)(cm) .+ cm ./ 2m))))
+    push!(rows, (p, "Laplace, on Γ", maximum(abs.(Evaluator(Laplace2D(), bc; targets=bc.x, tol)(cm) .+ cm ./ 2m))))
     # the 2D Stokes single layer of the normal on a star (48 panels): S[n] = 0 on Γ and inside
     bs = BoundaryDisc(discretize_curve(star, p; tol=1.0, nstart=48, lfs_factor=Inf), p)
     lq = LineQuad(bs; tol)
-    push!(rows, (p, "Stokes, on Γ", maximum(abs, slp2d_velocity_matrix(lq) * interleave(bs.n))))
+    push!(rows, (p, "Stokes, on Γ", maximum(abs, stokes2d_slp_velocity_matrix(lq) * interleave(bs.n))))
     X = [bs.x[i] - d * bs.n[i] for i in 1:3:length(bs) for d in (1e-1, 1e-2, 1e-4, 1e-6, 1e-8)]
-    push!(rows, (p, "Stokes, near Γ", maximum(norm, slp2d_eval(lq, X, bs.n))))
+    push!(rows, (p, "Stokes, near Γ", maximum(norm, stokes2d_slp_eval(lq, X, bs.n))))
 end
 csv("conv_line.csv", ("p", "case", "error"), rows)
 @printf("convergence (b): %.0f s\n", time() - t0)
@@ -128,7 +128,7 @@ tens(ρ) = (A0 = 1 / (4π * qc(ρ)); A2r = 1 / (4π * (qc(ρ) + c)^2 * qc(ρ)); 
 ρa = range(0, 14.9, length=600); ρκ = range(0, 7.4, length=600)
 rows = []
 for nq in (4, 6, 8, 10, 12, 14, 16, 20)
-    K = SymbolKernel(k -> 1 / (2k) + exp(-c * k) / k; base=LaplaceKernel3D(), scale=H, outputs=(:value,), nq)
+    K = SymbolKernel(k -> 1 / (2k) + exp(-c * k) / k; base=Laplace3D(), scale=H, outputs=(:value,), nq)
     push!(rows, (nq, "scalar, e^{−ck}/k", maximum(abs(kernel_remainder(K, ρ)[1] - 1 / (2π * qc(ρ))) for ρ in ρa) * 2π * c))
     T = SymbolKernel(k -> (1 / k, 1 / (2k) + exp(-c * k) / k); base=Stokeslet3D(), scale=H, nq)
     push!(rows, (nq, "tensor, (0, e^{−ck}/k)", maximum(begin
@@ -136,7 +136,7 @@ for nq in (4, 6, 8, 10, 12, 14, 16, 20)
         max(abs(α - α0), abs(β - β0) * c^2) * 4π * c
     end for ρ in ρa)))
     S = with_logger(NullLogger()) do     # it warns that the algebraic tail may leave the table off near ρ = 0
-        SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=LaplaceKernel3D(), scale=1 / κ, outputs=(:value,), remainder=Δκ, nq)
+        SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=Laplace3D(), scale=1 / κ, outputs=(:value,), remainder=Δκ, nq)
     end
     push!(rows, (nq, "screened, e^{−κρ}/(4πρ)", maximum(abs(kernel_remainder(S, ρ)[1] - ℓκ(ρ)) for ρ in ρκ) / (κ / 4π)))
 end
@@ -150,7 +150,7 @@ for p in (8, 10, 12)                                     # the settings of the e
     local ad
     _, ad, _ = build_mesh(discretize_curve(circle, p), p)
     N = length(ad); ω = sqrt.(1 .- norm.(ad.x) .^ 2)
-    σ̃ = evaluator_matrix(Evaluator(LaplaceKernel3D(), ad; fast=:direct, tol=1e-8)) \ ones(N)
+    σ̃ = evaluator_matrix(Evaluator(Laplace3D(), ad; fast=:direct, tol=1e-8)) \ ones(N)
     eσ = abs.(σ̃ .* ad.wfac .* ω .* (π / 4) .- 1)
     push!(conv, (p, "charged disc", "density", maximum(eσ)))
     push!(conv, (p, "charged disc", "total", abs(sum(ad.w .* σ̃) - 8) / 8))
@@ -165,7 +165,7 @@ end
 csv("ex_disc_conv.csv", ("p", "case", "quantity", "error"), conv)
 csv("ex_disc_density.csv", ("r", "sigma", "sigma_error", "fx", "f_error"), dens)
 K = with_logger(NullLogger()) do
-    SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=LaplaceKernel3D(), scale=1 / κ, outputs=(:value,), remainder=Δκ)
+    SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=Laplace3D(), scale=1 / κ, outputs=(:value,), remainder=Δκ)
 end
 ρs = [0.0; 10 .^ range(-4, log10(7.4), length=300)]
 csv("ex_screened.csv", ("rho", "table", "exact"), [(ρ, kernel_remainder(K, ρ)[1], ℓκ(ρ)) for ρ in ρs])
@@ -183,7 +183,7 @@ for p in (8, 10, 12)
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(a * cos(θ), b * sin(θ)), p), p)
     σ̃ = 1 ./ ωe.(ad.x) ./ ad.wfac
     for tol in 10.0 .^ (-3:-1:-11)
-        uA, uΓ, uP = Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd, tol)(σ̃)
+        uA, uΓ, uP = Evaluator(Laplace3D(), ad; targets=(:area, :boundary, pts), bd, tol)(σ̃)
         eA, eΓ, eP = (abs.(u .- V) ./ V for u in (uA, uΓ, uP))
         append!(tolrows, [(p, tol, "area nodes", maximum(eA)), (p, tol, "nodes of Γ", maximum(eΓ)),
                           (p, tol, "points", maximum(eP))])
@@ -194,7 +194,7 @@ for p in (8, 10, 12)
         xs = range(-a, a; length=321); ys = range(-b, b; length=161)
         grid = [Vec2(x, y) for y in ys for x in xs]
         inside = [(q[1] / a)^2 + (q[2] / b)^2 < 1 - 1e-9 for q in grid]
-        tg = @elapsed (ug = Evaluator(LaplaceKernel3D(), ad; targets=grid[inside], tol=1e-10)(σ̃))
+        tg = @elapsed (ug = Evaluator(Laplace3D(), ad; targets=grid[inside], tol=1e-10)(σ̃))
         eg = fill(NaN, length(grid)); eg[inside] = abs.(ug .- V) ./ V
         append!(maprows, [(q[1], q[2], e) for (q, e) in zip(grid, eg)])
         outline(P, n) = [[panel_map(P, s, -1.0)[1] for s in range(-1, 1; length=n)];

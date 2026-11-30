@@ -7,7 +7,7 @@ using OpenSurfaces, LinearAlgebra, Printf
 
 for p in (8, 10, 12)
     _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
-    E = Evaluator(LaplaceKernel3D(), ad; fast=:direct, tol=1e-8)     # stored (edge-weighted) density
+    E = Evaluator(Laplace3D(), ad; fast=:direct, tol=1e-8)     # stored (edge-weighted) density
     σ̃ = evaluator_matrix(E) \ ones(length(ad))                      # dense N × N first-kind solve
     σ = σ̃ .* ad.wfac                                                 # the physical density at the nodes
     σex = 4 ./ (π .* sqrt.(1 .- norm.(ad.x) .^ 2))

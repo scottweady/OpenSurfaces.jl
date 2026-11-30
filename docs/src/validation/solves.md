@@ -25,7 +25,7 @@ every node against the distance to the edge. *(c)* Convergence in p of the densi
 
 ```julia
 _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
-E = Evaluator(LaplaceKernel3D(), ad; fast=:direct, tol=1e-8)     # stored (edge-weighted) density
+E = Evaluator(Laplace3D(), ad; fast=:direct, tol=1e-8)     # stored (edge-weighted) density
 σ̃ = evaluator_matrix(E) \ ones(length(ad))                      # dense first-kind solve
 σ = σ̃ .* ad.wfac                                                 # physical density
 Q = sum(ad.w .* σ̃)                                               # total charge
@@ -59,7 +59,7 @@ sum: the area nodes, ``\Gamma``, and 160 points down to 1e-6 from the edge.
 
 ```julia
 σ̃ = 1 ./ ω.(ad.x) ./ ad.wfac                       # stored density, smooth up to Γ
-E = Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd, tol)
+E = Evaluator(Laplace3D(), ad; targets=(:area, :boundary, pts), bd, tol)
 uA, uΓ, uP = E(σ̃)
 ```
 
@@ -69,13 +69,13 @@ edge layer. *(b)* Error against the distance to the edge. *(c)* Error against to
 
 ### The single layer on the disc
 
-`single_layer_disc.jl`: `SingleLayer3D` of a unit density on the unit disc against ``E(r^2)/\pi``, at the area nodes
+`single_layer_disc.jl`: the 3D Laplace single layer (an `Evaluator` of `Laplace3D`) of a unit density on the unit disc against ``E(r^2)/\pi``, at the area nodes
 and on ``\Gamma`` (where it is ``1/\pi``).
 
 ```julia
-S = SingleLayer3D(ad; tol)
-u = single_layer(S, ones(length(ad)))
-EΓ = Evaluator(LaplaceKernel3D(), ad; density=:smooth, targets=bd.x, tol)
+S = Evaluator(Laplace3D(), ad; density=:smooth, tol)
+u = S(ones(length(ad)))
+EΓ = Evaluator(Laplace3D(), ad; density=:smooth, targets=bd.x, tol)
 ```
 
 The error is 7.8e-9 at the area nodes and 3.2e-10 on ``\Gamma`` at the default tol, and 6e-12 at tol 1e-8.
@@ -87,9 +87,9 @@ the interior traction of ``S[n]`` is ``n``; and on circles, where a constant den
 
 ```julia
 bd = BoundaryDisc(discretize_curve(θ -> (1 + 0.3cos(5θ)) * Vec2(cos(θ), sin(θ)), p; tol), p)
-A = slp2d_velocity_matrix(bd; tol)                  # S on Γ
-T = traction_self_matrix(bd)                        # its interior traction on Γ
-uX = Evaluator(OpenSurfaces.StokesKernel(1.0, Inf), bd; targets=X, tol)(bd.n)   # S[n] inside
+A = stokes2d_slp_velocity_matrix(bd; tol)                           # S on Γ
+T = traction_self_matrix(bd)                                        # its interior traction on Γ
+uX = Evaluator(FilmStokeslet(1.0, Inf), bd; targets=X, tol)(bd.n)   # S[n] inside
 ```
 
 On the star (1020 nodes), ``S[n]`` is within 2.1e-13 on ``\Gamma`` and 6.8e-13 inside, and its traction within
@@ -100,12 +100,12 @@ On the star (1020 nodes), ``S[n]`` is within 2.1e-13 on ``\Gamma`` and 6.8e-13 i
 ### A kernel from its symbol
 
 `screened_kernel.jl`: ``e^{-\kappa\rho}/(4\pi\rho)`` from its symbol ``1/(2\sqrt{k^2 + \kappa^2})`` on the base
-`LaplaceKernel3D()`.
+`Laplace3D()`.
 
 ```julia
 Δ(k) = (s = sqrt(k^2 + κ^2); -κ^2 / (2k * s * (k + s)))         # the remainder, written stably
-K = SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=LaplaceKernel3D(), scale=1/κ, outputs=(:value,), remainder=Δ)
-u = single_layer(SingleLayer3D(ad; tol, remainder=K), ones(length(ad)))
+K = SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=Laplace3D(), scale=1/κ, outputs=(:value,), remainder=Δ)
+u = Evaluator(Laplace3D(), ad; density=:smooth, tol, remainder=K)(ones(length(ad)))
 ```
 
 The remainder decays algebraically, so the constructor warns. The table is within 1.8e-5 of ``|\ell(0)|`` at

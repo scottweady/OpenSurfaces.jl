@@ -11,10 +11,10 @@ bd, ad, _ = build_mesh(pans, 10)
 r = norm.(ad.x)
 @printf("unit disc: %d boundary panels, %d area panels, %d area nodes\n", length(pans), npanels(ad), length(ad))
 for tol in (1e-4, 1e-6, 1e-8)
-    S = SingleLayer3D(ad; tol)                                      # S_Ω at the area nodes
-    e = maximum(abs.(single_layer(S, ones(length(ad))) .- ellipe.(r .^ 2) ./ π))
+    S = Evaluator(Laplace3D(), ad; density=:smooth, tol)    # S_Ω at the area nodes
+    e = maximum(abs.(S(ones(length(ad))) .- ellipe.(r .^ 2) ./ π))
     # the same potential at the boundary nodes (targets on Γ), physical (smooth) density
-    EΓ = Evaluator(LaplaceKernel3D(), ad; density=:smooth, targets=bd.x, tol)
+    EΓ = Evaluator(Laplace3D(), ad; density=:smooth, targets=bd.x, tol)
     eΓ = maximum(abs.(EΓ(ones(length(ad))) .- 1 / π))
     @printf("tol %.0e: max error at the area nodes %.1e, on Γ %.1e\n", tol, e, eΓ)
 end

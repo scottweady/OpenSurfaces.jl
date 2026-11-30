@@ -19,7 +19,7 @@ for p in (8, 10, 12)
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(a * cos(θ), b * sin(θ)), p), p)
     σ̃ = 1 ./ ω.(ad.x) ./ ad.wfac                     # the stored density: σ̃ = σ/wfac is smooth up to Γ
     for tol in (1e-4, 1e-6, 1e-8, 1e-10)
-        E = Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd, tol)   # one fast sum, three sets
+        E = Evaluator(Laplace3D(), ad; targets=(:area, :boundary, pts), bd, tol)   # one fast sum, three sets
         uA, uΓ, uP = E(σ̃)
         err(u) = maximum(abs.(u .- V)) / V
         @printf("  p = %2d (%5d nodes), tol = %.0e: area %.1e   Γ %.1e   points %.1e\n",

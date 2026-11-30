@@ -43,24 +43,24 @@ const SETTINGS = [
      about="Evaluator(Stokeslet3D(), ad): the unit disc from discretize_curve and build_mesh at p = 8 (5632 area nodes), area sources at their own nodes, one apply to a Vec2 density, summed by Ewald; the base case, and the only setting that builds its mesh",
      run=:(let pans = discretize_curve(disc, 8), (bd, ad, _) = build_mesh(pans, 8)
                Evaluator(Stokeslet3D(), ad)([Vec2(x[2], 1 - x[1]^2) for x in ad.x]) end)),
-    (id="laplace3d", label="LaplaceKernel3D", group="Kernel", base=false, parent="", schemes=String[],
-     about="Evaluator(LaplaceKernel3D(), ad), the kernel 1/(4πρ), on a scalar density: summed by Ewald + NUFFT (EwaldLaplace3D)",
-     run=:(Evaluator(LaplaceKernel3D(), ad)(g))),
-    (id="laplace2d", label="LaplaceKernel2D", group="Kernel", base=false, parent="", schemes=String[],
-     about="Evaluator(LaplaceKernel2D(), ad), the kernel (1/2π) log ρ, and LaplaceGradient2D, its gradient: summed by FMM2D's Laplace FMM",
-     run=:(begin Evaluator(LaplaceKernel2D(), ad)(g); Evaluator(LaplaceGradient2D(), ad)(g) end)),
+    (id="laplace3d", label="Laplace3D", group="Kernel", base=false, parent="", schemes=String[],
+     about="Evaluator(Laplace3D(), ad), the kernel 1/(4πρ), on a scalar density: summed by Ewald + NUFFT (EwaldLaplace3D)",
+     run=:(Evaluator(Laplace3D(), ad)(g))),
+    (id="laplace2d", label="Laplace2D", group="Kernel", base=false, parent="", schemes=String[],
+     about="Evaluator(Laplace2D(), ad), the kernel (1/2π) log ρ, and LaplaceGradient2D, its gradient: summed by FMM2D's Laplace FMM",
+     run=:(begin Evaluator(Laplace2D(), ad)(g); Evaluator(LaplaceGradient2D(), ad)(g) end)),
     (id="biharmonic", label="BiharmonicGradient2D", group="Kernel", base=false, parent="", schemes=String[],
      about="Evaluator(BiharmonicGradient2D(; κ = 0.3), ad), the gradient of the bilaplacian kernel, a vector potential: FMM2D's Laplace FMM on three charge vectors",
      run=:(Evaluator(BiharmonicGradient2D(; κ=0.3), ad)(g))),
-    (id="mh", label="MHKernel", group="Kernel", base=false, parent="", schemes=String[],
-     about="Evaluator(MHKernel(3.0), ad), the modified Helmholtz kernel K₀(3ρ)/2π: FMM2D's Helmholtz FMM at an imaginary wavenumber",
-     run=:(Evaluator(MHKernel(3.0), ad)(g))),
+    (id="mh", label="ModHelmholtz2D", group="Kernel", base=false, parent="", schemes=String[],
+     about="Evaluator(ModHelmholtz2D(3.0), ad), the modified Helmholtz kernel K₀(3ρ)/2π: FMM2D's Helmholtz FMM at an imaginary wavenumber",
+     run=:(Evaluator(ModHelmholtz2D(3.0), ad)(g))),
     (id="callable", label="A function", group="Kernel", base=false, parent="", schemes=String[],
      about="Evaluator(r -> exp(-norm(r)) / (4π * norm(r)), ad): a plain function as the kernel, with no fast sum: the threaded direct sum, and the near corrections of the function itself",
      run=:(Evaluator(r -> exp(-norm(r)) / (4π * norm(r)), ad)(g))),
     (id="line", label="Line sources", group="Kernel", base=false, parent="", schemes=String[],
-     about="Evaluator(LaplaceKernel2D(), bd; targets = ad.x): sources on the boundary nodes (a BoundaryDisc), the log potential at the area nodes; LineQuad's corrections and a direct sum",
-     run=:(Evaluator(LaplaceKernel2D(), bd; targets=ad.x)(σ))),
+     about="Evaluator(Laplace2D(), bd; targets = ad.x): sources on the boundary nodes (a BoundaryDisc), the log potential at the area nodes; LineQuad's corrections and a direct sum",
+     run=:(Evaluator(Laplace2D(), bd; targets=ad.x)(σ))),
     # sources and targets
     (id="smooth", label="Smooth density", group="Sources & targets", base=false, parent="stokes3d", schemes=AREA,
      about="density = :smooth: physical nodal values of a smooth density, integrated on the unweighted copy of the mesh",
@@ -73,31 +73,31 @@ const SETTINGS = [
      run=:(Evaluator(Stokeslet3D(), ad; targets=pts)(F))),
     (id="sets", label="Several target sets", group="Sources & targets", base=false, parent="laplace3d",
      schemes=["laplace3d", "laplace2d", "biharmonic", "mh", "callable", "line"],
-     about="targets = (:area, :boundary, points), here with LaplaceKernel3D: one fast sum, one output per set (Stokeslet3D's Ewald plan takes one set)",
-     run=:(Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd)(g))),
+     about="targets = (:area, :boundary, points), here with Laplace3D: one fast sum, one output per set (Stokeslet3D's Ewald plan takes one set)",
+     run=:(Evaluator(Laplace3D(), ad; targets=(:area, :boundary, pts), bd)(g))),
     (id="upsampling", label="Upsampling", group="Sources & targets", base=false, parent="stokes3d", schemes=AREA,
      about="upsampling = AreaUpsampling(ad, 12): the fast sum over a 12 × 12 rule on every panel, the density interpolated to it, and fewer near corrections",
      run=:(Evaluator(Stokeslet3D(), ad; upsampling=AreaUpsampling(ad, 12))(F))),
     (id="targetdep", label="Kernel K(i, r)", group="Sources & targets", base=false, parent="mh",
      schemes=["mh", "callable", "line"],
-     about="a kernel that reads its target i: MHNormalKernel(3.0, bd.n), the normal derivative at the boundary nodes, from area sources (and a function (i, r) -> …, or TractionKernel on line sources)",
-     run=:(Evaluator(MHNormalKernel(3.0, bd.n), ad; targets=:boundary, bd)(g))),
+     about="a kernel that reads its target i: ModHelmholtzNormal2D(3.0, bd.n), the normal derivative at the boundary nodes, from area sources (and a function (i, r) -> …, or StokesTraction2D on line sources)",
+     run=:(Evaluator(ModHelmholtzNormal2D(3.0, bd.n), ad; targets=:boundary, bd)(g))),
     # fast sums
     (id="fmm", label="fast = :fmm", group="Fast sum", base=false, parent="stokes3d",
      schemes=["stokes3d", "laplace3d", "laplace2d", "biharmonic", "mh"],
-     about="fast = :fmm: Stokeslet3D summed by FMM3D's Stokes FMM instead of Ewald (LaplaceKernel3D likewise, by FMM3D's Laplace FMM; the 2D kernels are summed by FMM2D anyway)",
+     about="fast = :fmm: Stokeslet3D summed by FMM3D's Stokes FMM instead of Ewald (Laplace3D likewise, by FMM3D's Laplace FMM; the 2D kernels are summed by FMM2D anyway)",
      run=:(Evaluator(Stokeslet3D(), ad; fast=:fmm)(F))),
     (id="direct", label="fast = :direct", group="Fast sum", base=false, parent="stokes3d", schemes=ALL,
      about="fast = :direct: the direct sum over all pairs, threaded over the targets",
      run=:(Evaluator(Stokeslet3D(), ad; fast=:direct)(F))),
     (id="remexp", label="Remainder, exponential", group="Fast sum", base=false, parent="stokes3d",
      schemes=["stokes3d", "laplace3d", "biharmonic"],
-     about="remainder = a SymbolKernel whose remainder decays exponentially in k (mobilities 1/k and 1/(2k) + e^{−k}/k over Stokeslet3D), added in Ewald's long-range multiplier; LaplaceKernel3D and BiharmonicGradient2D sum theirs locally",
+     about="remainder = a SymbolKernel whose remainder decays exponentially in k (mobilities 1/k and 1/(2k) + e^{−k}/k over Stokeslet3D), added in Ewald's long-range multiplier; Laplace3D and BiharmonicGradient2D sum theirs locally",
      run=:(Evaluator(Stokeslet3D(), ad; remainder=SymbolKernel(k -> (1 / k, 1 / (2k) + exp(-k) / k); base=Stokeslet3D(), scale=0.5))(F))),
     (id="remalg", label="Remainder, algebraic", group="Fast sum", base=false, parent="laplace3d",
      schemes=["laplace3d", "biharmonic"],
-     about="remainder = the screened kernel e^{−4ρ}/(4πρ) as a SymbolKernel over LaplaceKernel3D (symbol 1/(2√(k² + 16))), whose remainder decays algebraically (its table built to tol = 1e-3, to keep the run short): a local sum of base + remainder, and near corrections of the whole kernel",
-     run=:(Evaluator(LaplaceKernel3D(), ad; remainder=SymbolKernel(k -> 1 / (2sqrt(k^2 + 16)); base=LaplaceKernel3D(),
+     about="remainder = the screened kernel e^{−4ρ}/(4πρ) as a SymbolKernel over Laplace3D (symbol 1/(2√(k² + 16))), whose remainder decays algebraically (its table built to tol = 1e-3, to keep the run short): a local sum of base + remainder, and near corrections of the whole kernel",
+     run=:(Evaluator(Laplace3D(), ad; remainder=SymbolKernel(k -> 1 / (2sqrt(k^2 + 16)); base=Laplace3D(),
                      scale=0.25, outputs=(:value,), remainder=k -> (s = sqrt(k^2 + 16); -16 / (2k * s * (k + s))), tol=1e-3))(g))),
     # operators
     (id="matrix", label="evaluator_matrix", group="Operators", base=false, parent="stokes3d", schemes=ALL,
@@ -143,18 +143,18 @@ const SETTINGS = [
                  interpolate_nodal(ad, g, pts) end)),
     # boundary quadrature
     (id="slp2d", label="Boundary single layer", group="Boundary", base=false, parent="line", schemes=["line"],
-     about="LineQuad(bd) and the 2D Stokes single layer of a boundary density: slp2d_velocity_matrix on Γ, slp2d_correction to the area nodes, slp2d_eval at points",
+     about="LineQuad(bd) and the 2D Stokes single layer of a boundary density: stokes2d_slp_velocity_matrix on Γ, stokes2d_slp_correction to the area nodes, stokes2d_slp_eval at points",
      run=:(let lq = LineQuad(bd)
-               slp2d_velocity_matrix(lq); slp2d_correction(lq, ad.x); slp2d_eval(lq, pts, ν) end)),
+               stokes2d_slp_velocity_matrix(lq); stokes2d_slp_correction(lq, ad.x); stokes2d_slp_eval(lq, pts, ν) end)),
     (id="traction", label="Boundary traction", group="Boundary", base=false, parent="line", schemes=["line"],
-     about="the traction of the 2D Stokes single layer: traction_self_matrix on Γ, slp2d_traction_eval at a point, and an Evaluator of TractionKernel (a kernel K(i, r) of the target normals) at points",
+     about="the traction of the 2D Stokes single layer: traction_self_matrix on Γ, stokes2d_slp_traction_eval at a point, and an Evaluator of StokesTraction2D (a kernel K(i, r) of the target normals) at points",
      run=:(let lq = LineQuad(bd), n = [normalize(x) for x in pts]
-               traction_self_matrix(bd); slp2d_traction_eval(lq, pts[1], n[1], ν)
-               Evaluator(OpenSurfaces.TractionKernel(n), bd; targets=pts)(ν) end)),
+               traction_self_matrix(bd); stokes2d_slp_traction_eval(lq, pts[1], n[1], ν)
+               Evaluator(OpenSurfaces.StokesTraction2D(n), bd; targets=pts)(ν) end)),
     # building blocks
     (id="areacorr", label="area_correction", group="Building blocks", base=false, parent="stokes3d", schemes=AREA,
      about="area_correction(ad, K) on its own, the sparse near corrections (here of the Stokeslet at the boundary nodes), with area_local_weights and panel_preimage",
-     run=:(let K = OpenSurfaces.StokesKernel(Inf, 1.0)
+     run=:(let K = OpenSurfaces.FilmStokeslet(Inf, 1.0)
                area_correction(ad, K; targets=bd.x, target_info=boundary_target_info(ad, bd))
                area_local_weights(ad, 1, ad.x[1], K); panel_preimage(ad.panels[1], ad.x[1]) end)),
     (id="smoothconv", label="SmoothConvolution", group="Building blocks", base=false, parent="stokes3d", schemes=String[],
@@ -169,9 +169,9 @@ const SETTINGS = [
      about="VolumePotentials(ad, bd; potential = true): V_Ω, ∇V_Ω and ∇B_Ω,κ at the area and boundary nodes (Evaluators of the 2D kernels); volume_grad, volume_potential and volume_bgrad",
      run=:(let VP = VolumePotentials(ad, bd; potential=true)
                volume_grad(VP, g); volume_potential(VP, g); volume_bgrad(VP, g) end)),
-    (id="singlelayer", label="SingleLayer3D", group="Building blocks", base=false, parent="laplace3d", schemes=["laplace3d"],
-     about="SingleLayer3D(ad) and single_layer: the 3D Laplace single layer of a smooth density (an Evaluator of LaplaceKernel3D)",
-     run=:(single_layer(SingleLayer3D(ad), g))),
+    (id="singlelayer", label="Laplace single layer", group="Building blocks", base=false, parent="laplace3d", schemes=["laplace3d"],
+     about="Evaluator(Laplace3D(), ad; density=:smooth): the 3D Laplace single layer of a smooth density",
+     run=:(Evaluator(Laplace3D(), ad; density=:smooth)(g))),
     (id="fastsums", label="Fast sums alone", group="Building blocks", base=false, parent="stokes3d", schemes=["stokes3d"],
      about="the fast sums on their own: stokes2d_apply (with tractions), stokes3d_plane_apply, EwaldStokes3D and ewald_apply, and the direct versions stokes2d_direct and stokes3d_plane_direct",
      run=:(let n = [normalize(x) for x in pts]
@@ -232,7 +232,7 @@ function _fname(ex)
     f = sig.args[1]
     f isa Expr && f.head === :curly && (f = f.args[1])
     f isa Expr && f.head === :. && (f = f.args[end].value)                          # LinearAlgebra.mul!, Base.size
-    f isa Expr && f.head === :(::) && return "(::" * string(_tname(f.args[end])) * ")"   # (K::MHKernel)(r)
+    f isa Expr && f.head === :(::) && return "(::" * string(_tname(f.args[end])) * ")"   # (K::ModHelmholtz2D)(r)
     f isa Symbol || return nothing
     t = f in GENERIC ? _argtype(sig) : nothing
     t === nothing ? string(f) : string(f, "(::", t, ")")

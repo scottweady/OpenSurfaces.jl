@@ -5,11 +5,11 @@ skips coincident pairs, as the local corrections expect. An `Evaluator` picks th
 
 | Kernel | Default sum | Alternative |
 |:--|:--|:--|
-| `Stokeslet3D`, `LaplaceKernel3D` | Ewald (`EwaldStokes3D`, `EwaldLaplace3D`) | FMM3D (`fast = :fmm`) |
-| `LaplaceKernel2D`, `LaplaceGradient2D`, `BiharmonicGradient2D` | FMM2D | Ewald (`RadialEwald2D`) |
-| `MHKernel`, `MHNormalKernel` | FMM2D (Helmholtz at ``ik``) | Ewald (`RadialEwald2D`) |
-| `StokesKernel(μ_2D, μ_3D)` | Ewald (`EwaldStokes3D` with `μ_2D`) | |
-| `SymbolKernel` of base `Stokeslet3D` or `LaplaceKernel3D` | Ewald of the whole kernel | |
+| `Stokeslet3D`, `Laplace3D` | Ewald (`EwaldStokes3D`, `EwaldLaplace3D`) | FMM3D (`fast = :fmm`) |
+| `Laplace2D`, `LaplaceGradient2D`, `BiharmonicGradient2D` | FMM2D | Ewald (`RadialEwald2D`) |
+| `ModHelmholtz2D`, `ModHelmholtzNormal2D` | FMM2D (Helmholtz at ``ik``) | Ewald (`RadialEwald2D`) |
+| `FilmStokeslet(μ_2D, μ_3D)` | Ewald (`EwaldStokes3D` with `μ_2D`) | |
+| `SymbolKernel` of base `Stokeslet3D` or `Laplace3D` | Ewald of the whole kernel | |
 | `GradientKernel` | Ewald of the gradient | |
 | `BiharmonicGradient2D` + a remainder | Ewald of the whole kernel, or a local sum | |
 | any other | direct | |

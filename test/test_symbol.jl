@@ -30,13 +30,13 @@ end
     Z = SymbolKernel(k -> kernel_symbol(Stokeslet3D(; μ_3D=2.0), k); base=Stokeslet3D(; μ_3D=2.0), scale=1.0)
     r = Vec2(0.3, 1.1)
     @test Z(r) == G3(r; μ_3D=2.0)
-    Zs = SymbolKernel(k -> 1 / (2k); base=LaplaceKernel3D(), scale=1.0)
+    Zs = SymbolKernel(k -> 1 / (2k); base=Laplace3D(), scale=1.0)
     @test Zs(r) == 1 / (4π * norm(r))
     @test_throws ArgumentError SymbolKernel(k -> 1 / k; scale=1.0)
     @test_throws DomainError kernel_remainder(scalarK(), 15.1)
     F = scalarK(outputs=(:value,), far=ρ -> (exact_scalar(ρ)[1],))
     @test kernel_remainder(F, 20.0)[1] == exact_scalar(20.0)[1] && table_range(F) == 30H
-    D = @test_logs (:warn,) SymbolKernel(k -> exp(-c * k); base=LaplaceKernel3D(), scale=H,   # R ~ −1/(4πρ): warned
+    D = @test_logs (:warn,) SymbolKernel(k -> exp(-c * k); base=Laplace3D(), scale=H,   # R ~ −1/(4πρ): warned
                                          remainder=k -> exp(-c * k) - 1 / (2k))
     @test kernel_integral(D) ≈ 1                                    # ∫ K dA = ŝ(0) of a decaying kernel
 end
@@ -57,20 +57,20 @@ OpenSurfaces.kernel_symbol(K::DeepMembrane, k) = (1 / (K.η * k^2 + 2k), 1 / (2k
     for kw in ((;), (; dk=0.05 / ℓ), (; kbreaks=[0.0; 2.0 .^ (-20:0) ./ ℓ; (2:1:25) ./ ℓ]))
         @test_throws ArgumentError SymbolKernel(sd; base=Stokeslet2D(η), scale=ℓ, kw...)
     end
-    @test_throws ArgumentError SymbolKernel(k -> 1 / (2k) + 1 / k^2; base=LaplaceKernel3D(), scale=1.0)
+    @test_throws ArgumentError SymbolKernel(k -> 1 / (2k) + 1 / k^2; base=Laplace3D(), scale=1.0)
     # a base matching at small k too (a finite-depth membrane over its deep kernel): k Δ is bounded, so it builds
     H = 0.7
     @test SymbolKernel(k -> (1 / (η * k^2 + 2k * coth(k * H)), tanh(k * H) / (2k)); base=DeepMembrane(η), scale=H) isa SymbolKernel
     # Δ ~ k⁻⁴ with a regularized gradient builds (k⁵ Δ → 0); its plain gradient does not (k³ Δ ~ 1/k)
-    @test SymbolKernel(k -> 0.0; base=LaplaceKernel3D(), scale=H, outputs=(:gradient,), regularize=true,
+    @test SymbolKernel(k -> 0.0; base=Laplace3D(), scale=H, outputs=(:gradient,), regularize=true,
                        remainder=k -> -exp(-k) / k^4) isa SymbolKernel
-    @test_throws ArgumentError SymbolKernel(k -> 0.0; base=LaplaceKernel3D(), scale=H, outputs=(:gradient,),
+    @test_throws ArgumentError SymbolKernel(k -> 0.0; base=Laplace3D(), scale=H, outputs=(:gradient,),
                                             remainder=k -> -exp(-k) / k^4)
 end
 
 @testset "regularized gradient (remainder not integrable at k = 0)" begin
     # Δ = −e^{−ck}/k⁴: ∇ of its transform up to a multiple of r, (1/2πρ) ∫ Δ k² (kρ/2 − J1(kρ)) dk
-    K = SymbolKernel(k -> 0.0; base=LaplaceKernel3D(), scale=H, outputs=(:gradient,), regularize=true,
+    K = SymbolKernel(k -> 0.0; base=Laplace3D(), scale=H, outputs=(:gradient,), regularize=true,
                      remainder=k -> -exp(-c * k) / k^4)
     gref(ρ) = quadgk(k -> -exp(-c * k) / k^2 * _x2mJ1(k * ρ), 0, 1, 10, 60; rtol=1e-13)[1] / (2π * ρ)
     e = maximum(abs(kernel_remainder(K, ρ)[1] - gref(ρ)) for ρ in (0.05, 0.9, 4.2, 11.3))

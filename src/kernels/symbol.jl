@@ -55,39 +55,18 @@ function (T::RadialTable{N})(ρ) where {N}
 end
 
 # ---------------------------------------------------------------------------------------
-# Standard kernels with known symbols (at the viscosity they carry; `kernel_symbol(K, k)`)
+# Symbols of the standard kernels (the methods are with the kernels: `Stokeslet3D` in kernels.jl, `Laplace3D` in
+# laplace.jl)
 # ---------------------------------------------------------------------------------------
 
 """
     kernel_symbol(K, k)
 
 Fourier symbol of the kernel `K` at wavenumber `k`: a scalar, or the mobilities `(a, b)` of a tensor kernel
-(Ĝ = a(I − k̂k̂ᵀ) + b k̂k̂ᵀ). Model kernels used as a `SymbolKernel` base add a method.
+(Ĝ = a(I − k̂k̂ᵀ) + b k̂k̂ᵀ). Defined for `Stokeslet3D` and `Laplace3D`; model kernels used as a `SymbolKernel`
+base add a method.
 """
 function kernel_symbol end
-
-"""
-    Stokeslet3D(; μ_3D=1)
-
-The in-plane (2×2) block, on the plane z = 0, of the Stokeslet of a **half-space** of viscosity μ = `μ_3D` below a
-free surface at z = 0 (a force on the surface, the fluid below it):
-
-    G(r) = (1/(4πμ)) (I/ρ + r rᵀ/ρ³),   symbol (1/(μk), 1/(2μk)),
-
-`G3(r; μ_3D = μ)`. This is the full-space Stokeslet at viscosity μ/2 (twice the Oseen tensor at μ): for an
-unbounded fluid of viscosity μ_f, pass μ_3D = 2μ_f.
-"""
-struct Stokeslet3D
-    μ::Float64
-end
-Stokeslet3D(; μ_3D::Real=1.0) = Stokeslet3D(Float64(μ_3D))
-@inline (K::Stokeslet3D)(r::Vec2) = G3(r; μ_3D=K.μ)
-kernel_symbol(K::Stokeslet3D, k) = (1 / (K.μ * k), 1 / (2K.μ * k))
-
-"""3D Laplace kernel on the plane, 1/(4πρ); symbol 1/(2k)."""
-struct LaplaceKernel3D end
-@inline (::LaplaceKernel3D)(r::Vec2) = 1 / (4π * norm(r))
-kernel_symbol(::LaplaceKernel3D, k) = 1 / (2k)
 
 # ---------------------------------------------------------------------------------------
 # Hankel transforms of k Δ at ρ (k, w nodes and weights)
@@ -167,7 +146,7 @@ end
 The kernel of a radial Fourier symbol, `base` plus a smooth remainder tabulated by Hankel transforms (head of
 src/kernels/symbol.jl).
 - `symbol(k)`: a scalar ŝ(k), or the mobilities `(a(k), b(k))` of an isotropic tensor kernel.
-- `base`: a standard kernel (`Stokeslet3D`, `LaplaceKernel3D`, or a kernel with a `kernel_symbol` method) that
+- `base`: a standard kernel (`Stokeslet3D`, `Laplace3D`, or a kernel with a `kernel_symbol` method) that
   matches the symbol in two limits: at large k (the same singularity, so the remainder Δ decays and is smooth in
   real space) and at small k (k Δ integrable at k = 0, so the Hankel integrals converge; for a gradient output only,
   k³ Δ). The constructor throws when the remainder's integrals diverge at k = 0. Required: extracting the base from

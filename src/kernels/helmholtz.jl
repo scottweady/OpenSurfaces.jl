@@ -41,19 +41,27 @@ const _MH_ZMAX = _MH_Z0 * 2.0^_MH_NP
 end
 
 @inline _mhG(k, ρ) = _mhK01(k * ρ)[1] / 2π
-"""Scalar kernel G = K₀(kρ)/2π (as the 2×2 kernel diag(G, 0) of the quadrature routines)."""
-struct MHKernel
+"""
+    ModHelmholtz2D(k)
+
+The 2D modified Helmholtz kernel G = K₀(kρ)/2π (a scalar, as the 2×2 kernel diag(G, 0) of the quadrature routines).
+"""
+struct ModHelmholtz2D
     k::Float64
 end
-@inline (K::MHKernel)(r::Vec2) = (ρ = norm(r); ρ == 0 ? zero(Mat2) : Mat2(_mhG(K.k, ρ), 0, 0, 0))
-@inline (K::MHKernel)(i::Int, r::Vec2) = K(r)
+@inline (K::ModHelmholtz2D)(r::Vec2) = (ρ = norm(r); ρ == 0 ? zero(Mat2) : Mat2(_mhG(K.k, ρ), 0, 0, 0))
+@inline (K::ModHelmholtz2D)(i::Int, r::Vec2) = K(r)
 
-"""Normal derivative at the target, ∂_{n_x}G = −k K₁(kρ)(r·n_x)/(2πρ)."""
-struct MHNormalKernel
+"""
+    ModHelmholtzNormal2D(k, normals)
+
+The normal derivative of `ModHelmholtz2D` at targets with normals `normals`: ∂_{n_x}G = −k K₁(kρ)(r·n_x)/(2πρ).
+"""
+struct ModHelmholtzNormal2D
     k::Float64
     n::Vector{Vec2}
 end
-@inline function (K::MHNormalKernel)(i::Int, r::Vec2)
+@inline function (K::ModHelmholtzNormal2D)(i::Int, r::Vec2)
     ρ = norm(r)
     ρ == 0 && return zero(Mat2)
     Mat2(-_mhK01(K.k * ρ)[2] * dot(r, K.n[i]) / (2π * ρ^2), 0, 0, 0)

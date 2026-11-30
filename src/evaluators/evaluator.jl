@@ -3,9 +3,9 @@
 #   E(f) = far(f) + C f,
 # the smooth rule summed by a fast method chosen by the kernel's type, plus sparse local corrections
 # (`area_correction`, `line_correction`). It holds the four pieces every potential assembled by hand:
-#   1. the fast sum: Ewald (or FMM3D) for `Stokeslet3D` and `LaplaceKernel3D`, FMM2D (or Ewald) for the 2D Laplace and
-#      biharmonic kernels and (at wavenumber ik) for the modified Helmholtz ones, Ewald for `StokesKernel` (G2 + G3)
-#      and for a `SymbolKernel` of base Stokeslet3D or LaplaceKernel3D (the whole kernel), direct sums for any other
+#   1. the fast sum: Ewald (or FMM3D) for `Stokeslet3D` and `Laplace3D`, FMM2D (or Ewald) for the 2D Laplace and
+#      biharmonic kernels and (at wavenumber ik) for the modified Helmholtz ones, Ewald for `FilmStokeslet` (G2 + G3)
+#      and for a `SymbolKernel` of base Stokeslet3D or Laplace3D (the whole kernel), direct sums for any other
 #      callable;
 #   2. the local corrections, built once;
 #   3. the bookkeeping: target sets (:area, :boundary, or points; several at once share one fast sum), the unweighted
@@ -55,13 +55,13 @@ for the density `f` at the source nodes (scalars or `Vec2`, by `kernel_shape(K)`
 matrix of a direct-sum evaluator.
 - `density`: `:stored` takes the mesh's own values (edge-weighted on its weighted panels); `:smooth` physical nodal
   values of a smooth density, integrated on the unweighted copy of the mesh.
-- `fast`: `:auto` (by the kernel's type: Ewald for `Stokeslet3D`, `LaplaceKernel3D`, `StokesKernel` and a
+- `fast`: `:auto` (by the kernel's type: Ewald for `Stokeslet3D`, `Laplace3D`, `FilmStokeslet` and a
   `SymbolKernel` of either 3D base, but the direct sum below about 2000 targets at eps 1e-6, 12000 at 1e-10;
   FMM2D for the 2D kernels; direct sums for other callables), `:ewald`, `:fmm`, `:direct`.
 - `remainder`: a `SymbolKernel` added to `K` (head of src/evaluators/evaluator.jl); for `Stokeslet3D` at
   μ = 1 (scaled with `K`), into Ewald's multiplier; for `BiharmonicGradient2D` with a far field, Ewald of the whole
   kernel (`RadialEwald2D(:log; out = :bgrad)`; the local sum under `fast = :direct` or, with `:auto`, few targets);
-  for `LaplaceKernel3D` and `BiharmonicGradient2D` without a far field, a local sum over the pairs closer than ρc
+  for `Laplace3D` and `BiharmonicGradient2D` without a far field, a local sum over the pairs closer than ρc
   (where the kernel's tail falls below `eps`), all-pairs when ρc exceeds the film.
 - `plan`: an existing `EwaldStokes3D` (`EwaldLaplace3D`: targets = all the sets, concatenated) plan of the same
   sources and targets to reuse.
@@ -217,7 +217,7 @@ function Evaluator(K, bd::BoundaryDisc; targets, fast::Symbol=:auto, tol::Real=D
     lq = LineQuad(bd; tol=tol); sh = kernel_shape(K)
     Kc = _correction_kernel(K, _probe_kernel(K, sh, bd.x))
     C = [_slots(line_correction(Kc, lq, X), sh) for X in trg]
-    far = fast === :direct || !(K isa MHKernel) ? _DirectFar() : _HFMM2DFar(:value)
+    far = fast === :direct || !(K isa ModHelmholtz2D) ? _DirectFar() : _HFMM2DFar(:value)
     Evaluator(K, nothing, sh, bd.x, bd.w, nothing, nothing, nothing, trg, C, far, Float64(eps), 0,
               SparseMatrixCSC{Float64,Int}[])
 end

@@ -25,9 +25,9 @@ direct(K, src; kw...) = Evaluator(K, src; fast=:direct, kw...)
     end
     Eb = Evaluator(Stokeslet3D(), ad; targets=:boundary, bd, tol, eps=tol)
     e["Stokeslet3D → Γ"] = relmax(Eb(F), direct(Stokeslet3D(), ad; targets=:boundary, bd, tol)(F))
-    for (name, K) in (("LaplaceKernel3D", LaplaceKernel3D()), ("LaplaceKernel2D", LaplaceKernel2D()),
+    for (name, K) in (("Laplace3D", Laplace3D()), ("Laplace2D", Laplace2D()),
                       ("LaplaceGradient2D", LaplaceGradient2D()), ("BiharmonicGradient2D", BiharmonicGradient2D(; κ=0.3, R=1.1)),
-                      ("MHKernel", MHKernel(3.0)))
+                      ("ModHelmholtz2D", ModHelmholtz2D(3.0)))
         E = Evaluator(K, ad; density=:smooth, targets=(:area, :boundary), bd, tol, eps=tol)
         D = direct(K, ad; density=:smooth, targets=(:area, :boundary), bd, tol)
         (a, b), (da, db) = E(g), D(g)
@@ -36,13 +36,13 @@ direct(K, src; kw...) = Evaluator(K, src; fast=:direct, kw...)
         ea = Evaluator(K, ad; density=:smooth, targets=:area, tol, eps=tol)(g)
         e[name*" (sets)"] = relmax(ea, a)
     end
-    N = MHNormalKernel(3.0, bd.n)
-    e["MHNormalKernel"] = relmax(Evaluator(N, ad; density=:smooth, targets=:boundary, bd, tol, eps=tol)(g),
+    N = ModHelmholtzNormal2D(3.0, bd.n)
+    e["ModHelmholtzNormal2D"] = relmax(Evaluator(N, ad; density=:smooth, targets=:boundary, bd, tol, eps=tol)(g),
                                  direct(N, ad; density=:smooth, targets=:boundary, bd, tol)(g))
-    e["MHKernel, line sources"] = relmax(Evaluator(MHKernel(3.0), bd; targets=ad.x, tol, eps=tol)(σ),
-                                         direct(MHKernel(3.0), bd; targets=ad.x, tol)(σ))
-    e["points"] = relmax(Evaluator(LaplaceKernel3D(), ad; targets=pts, tol, eps=tol)(g),
-                         direct(LaplaceKernel3D(), ad; targets=pts, tol)(g))
+    e["ModHelmholtz2D, line sources"] = relmax(Evaluator(ModHelmholtz2D(3.0), bd; targets=ad.x, tol, eps=tol)(σ),
+                                         direct(ModHelmholtz2D(3.0), bd; targets=ad.x, tol)(σ))
+    e["points"] = relmax(Evaluator(Laplace3D(), ad; targets=pts, tol, eps=tol)(g),
+                         direct(Laplace3D(), ad; targets=pts, tol)(g))
     for (k, v) in sort(collect(e)); @printf("evaluator %-28s fast − direct %.1e\n", k, v); end
     @test all(v < 10tol for v in values(e))
 end
@@ -87,24 +87,24 @@ OpenSurfaces.kernel_shape(::MyStokeslet) = (2, 2)
     uT = Evaluator(Stokeslet3D(), ad; remainder=T, tol)(F)
     e_tensor = relmax(Evaluator(T, ad; fast=:direct, tol)(F), uT)
     e_direct_rem = relmax(Evaluator(Stokeslet3D(), ad; remainder=T, fast=:direct, tol)(F), uT)   # keeps T
-    Hd = 0.3; dep(k) = -1 / (k * (exp(2k * Hd) + 1))   # tanh(kH)/(2k) on LaplaceKernel3D
-    S = SymbolKernel(k -> tanh(k * Hd) / (2k); base=LaplaceKernel3D(), scale=Hd, remainder=dep, outputs=(:value,))
-    e_scalar = relmax(Evaluator(S, ad; density=:smooth, fast=:direct, tol)(g), single_layer(SingleLayer3D(ad; tol, remainder=S), g))
+    Hd = 0.3; dep(k) = -1 / (k * (exp(2k * Hd) + 1))   # tanh(kH)/(2k) on Laplace3D
+    S = SymbolKernel(k -> tanh(k * Hd) / (2k); base=Laplace3D(), scale=Hd, remainder=dep, outputs=(:value,))
+    e_scalar = relmax(Evaluator(S, ad; density=:smooth, fast=:direct, tol)(g), Evaluator(Laplace3D(), ad; density=:smooth, tol, remainder=S)(g))
     e_declared = relmax(Evaluator(MyStokeslet(), ad; tol)(F), Evaluator(Stokeslet3D(), ad; fast=:direct, tol)(F))
-    e_closure = relmax(Evaluator(r -> 1 / (4π * norm(r)), ad; tol)(g), Evaluator(LaplaceKernel3D(), ad; fast=:direct, tol)(g))
-    @printf("kernel shapes: tensor SymbolKernel (direct) − Stokeslet3D + remainder (Ewald) %.1e, scalar SymbolKernel − SingleLayer3D %.1e, declared tensor %.1e, scalar closure %.1e\n", e_tensor, e_scalar, e_declared, e_closure)
+    e_closure = relmax(Evaluator(r -> 1 / (4π * norm(r)), ad; tol)(g), Evaluator(Laplace3D(), ad; fast=:direct, tol)(g))
+    @printf("kernel shapes: tensor SymbolKernel (direct) − Stokeslet3D + remainder (Ewald) %.1e, scalar SymbolKernel (direct) − Laplace3D + remainder %.1e, declared tensor %.1e, scalar closure %.1e\n", e_tensor, e_scalar, e_declared, e_closure)
     @printf("Stokeslet3D + remainder, direct against Ewald: %.1e\n", e_direct_rem)
     @test e_tensor < 5tol && e_scalar < 5tol && e_declared < 1e-13 && e_closure < 1e-13 && e_direct_rem < 5tol
     @test kernel_shape(T) == (2, 2) && kernel_shape(S) == (1, 1)
     @test_throws ArgumentError Evaluator(r -> G3(r), ad)                              # a tensor closure, no shape
     @test_throws ArgumentError Evaluator(r -> Mat2(1, 0, 0, 2) / norm(r), bd; targets=ad.x[1:3])
     # every built-in kernel passes the probe
-    for K in (LaplaceKernel2D(), MHKernel(2.0), LaplaceGradient2D(), BiharmonicGradient2D(), LaplaceKernel3D(),
-              Stokeslet3D(), OpenSurfaces.StokesKernel(1.0, 2.0))
+    for K in (Laplace2D(), ModHelmholtz2D(2.0), LaplaceGradient2D(), BiharmonicGradient2D(), Laplace3D(),
+              Stokeslet3D(), OpenSurfaces.FilmStokeslet(1.0, 2.0))
         @test Evaluator(K, ad; fast=:direct, targets=ad.x[1:3]) isa Evaluator
     end
-    @test Evaluator(OpenSurfaces.TractionKernel(bd.n), ad; fast=:direct, targets=bd.x) isa Evaluator
-    @test Evaluator(MHNormalKernel(2.0, bd.n), ad; fast=:direct, targets=bd.x) isa Evaluator
+    @test Evaluator(OpenSurfaces.StokesTraction2D(bd.n), ad; fast=:direct, targets=bd.x) isa Evaluator
+    @test Evaluator(ModHelmholtzNormal2D(2.0, bd.n), ad; fast=:direct, targets=bd.x) isa Evaluator
 end
 
 @testset "a SymbolKernel as the kernel: Ewald of the whole kernel against its direct sum, tol 1e-6" begin
@@ -114,7 +114,7 @@ end
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.75sin(θ)), p; tol=1e-6), p)
     F = [Vec2(cos(x[2]), x[1]) for x in ad.x]; g = [1 + x[1] - x[2]^2 for x in ad.x]
     κ = 4.0; Δ(k) = (s = sqrt(k^2 + κ^2); -κ^2 / (2k * s * (k + s)))
-    Ks = @test_logs (:warn,) match_mode=:any SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=LaplaceKernel3D(),
+    Ks = @test_logs (:warn,) match_mode=:any SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=Laplace3D(),
                                                           scale=1 / κ, outputs=(:value,), remainder=Δ, tol)
     Kt = @test_logs (:warn,) match_mode=:any SymbolKernel(k -> (1 / sqrt(k^2 + κ^2), 1 / (2sqrt(k^2 + κ^2)));
                                                           base=Stokeslet3D(), scale=1 / κ, tol)
@@ -142,26 +142,26 @@ end
     @test_throws ArgumentError Evaluator(Kshort, ad)
 end
 
-@testset "StokesKernel (G2 + G3) by Ewald against its direct sum, tol 1e-6" begin
+@testset "FilmStokeslet (G2 + G3) by Ewald against its direct sum, tol 1e-6" begin
     tol = 1e-6; p = 10
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.75sin(θ)), p; tol=1e-6), p)
     F = [Vec2(cos(x[2]), x[1]) for x in ad.x]
     pts = vcat(ad.x[1:5:end], [Vec2(0.1, 0.2)])        # explicit targets, most of them on area nodes
     for (μ2, μ3) in ((1.0, 2.0), (0.3, Inf), (Inf, 2.0)), (name, kw) in (("area", (;)), ("points", (; targets=pts)),
                                                                         ("boundary", (; targets=:boundary, bd)))
-        K = OpenSurfaces.StokesKernel(μ2, μ3)
+        K = OpenSurfaces.FilmStokeslet(μ2, μ3)
         E = Evaluator(K, ad; fast=:ewald, tol, kw...)          # (:auto takes the direct sum for few targets)
         @test E.far isa OpenSurfaces._EwaldFar
         e = relmax(E(F), Evaluator(K, ad; fast=:direct, tol, kw...)(F))
-        @printf("StokesKernel(%s, %s) %-8s Ewald − direct %.1e\n", μ2, μ3, name, e)
+        @printf("FilmStokeslet(%s, %s) %-8s Ewald − direct %.1e\n", μ2, μ3, name, e)
         @test e < tol
     end
-    @test_throws ArgumentError Evaluator(OpenSurfaces.StokesKernel(1.0, 2.0), ad; fast=:ewald, targets=(:area, :boundary), bd)
+    @test_throws ArgumentError Evaluator(OpenSurfaces.FilmStokeslet(1.0, 2.0), ad; fast=:ewald, targets=(:area, :boundary), bd)
     # fast = :auto: Ewald for many targets, the direct sum below OpenSurfaces._direct_targets(eps) (2000 at 1e-6,
     # about 12000 at 1e-10); an explicit fast = :ewald or a plan keeps Ewald
     half = ad.x[1:2:end]                               # 6950 targets: Ewald at eps 1e-6, direct at 1e-10
     @test length(bd.x) < OpenSurfaces._direct_targets(tol) < length(half) < OpenSurfaces._direct_targets(1e-10)
-    for K in (Stokeslet3D(), LaplaceKernel3D(), OpenSurfaces.StokesKernel(1.0, 2.0))
+    for K in (Stokeslet3D(), Laplace3D(), OpenSurfaces.FilmStokeslet(1.0, 2.0))
         far(; kw...) = Evaluator(K, ad; tol, kw...).far
         @test far(; targets=:boundary, bd) isa OpenSurfaces._DirectFar
         @test !(far(; targets=half) isa OpenSurfaces._DirectFar)
@@ -170,7 +170,7 @@ end
     end
     @test Evaluator(Stokeslet3D(), ad; targets=:boundary, bd, plan=EwaldStokes3D(ad.x, bd.x; tol), tol).far isa
           OpenSurfaces._EwaldFar
-    @test_throws ArgumentError Evaluator(OpenSurfaces.StokesKernel(1.0, 2.0), ad; fast=:fmm)
+    @test_throws ArgumentError Evaluator(OpenSurfaces.FilmStokeslet(1.0, 2.0), ad; fast=:fmm)
 end
 
 @testset "line sources with targets on Γ" begin
@@ -180,21 +180,21 @@ end
     bdR = BoundaryDisc(discretize_curve(θ -> R * Vec2(cos(θ), sin(θ)), p; tol=1e-8), p)
     bd1 = BoundaryDisc(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol=1e-8), p)
     on(R, n) = [R * Vec2(cos(t), sin(t)) for t in range(0.013, 2π; length=n)]       # between the nodes
-    e1 = maximum(maximum(abs.(Evaluator(LaplaceKernel2D(), bdR; targets=X, tol)(ones(length(bdR))) .- R * log(R)))
+    e1 = maximum(maximum(abs.(Evaluator(Laplace2D(), bdR; targets=X, tol)(ones(length(bdR))) .- R * log(R)))
              for X in (bdR.x, on(R, 37), [curve_eval(bdR.panels[3], 1.0)[1]]))                  # the last: a panel end
     c2 = [cos(2atan(x[2], x[1])) for x in bd1.x]
-    e2 = maximum(maximum(abs.(Evaluator(LaplaceKernel2D(), bd1; targets=X, tol)(c2) .+ [cos(2atan(x[2], x[1])) / 4 for x in X]))
+    e2 = maximum(maximum(abs.(Evaluator(Laplace2D(), bd1; targets=X, tol)(c2) .+ [cos(2atan(x[2], x[1])) / 4 for x in X]))
              for X in (bd1.x, on(1.0, 37)))
     mh(x) = (θx = atan(x[2], x[1]);                                    # one period from the target's angle
              quadgk(θ -> besselk(0, k * norm(x - R * Vec2(cos(θ), sin(θ)))) * R / 2π, θx, θx + 2π; rtol=1e-13)[1])
     X = vcat(bdR.x[1:7:end], on(R, 23))
-    Em = Evaluator(MHKernel(k), bdR; targets=X, tol); Ed = Evaluator(MHKernel(k), bdR; targets=X, fast=:direct, tol)
+    Em = Evaluator(ModHelmholtz2D(k), bdR; targets=X, tol); Ed = Evaluator(ModHelmholtz2D(k), bdR; targets=X, fast=:direct, tol)
     um = Em(ones(length(bdR)))
     e3 = maximum(abs.(um .- mh.(X))) / maximum(abs, um); e3f = relmax(um, Ed(ones(length(bdR))))
     ν = [Vec2(x[2], 1 + x[1]^2) for x in bdR.x]
-    e4 = relmax(Evaluator(OpenSurfaces.StokesKernel(1.7, Inf), bdR; targets=bdR.x, tol)(ν),
-                deinterleave(slp2d_velocity_matrix(bdR; μ_2D=1.7, tol) * interleave(ν)))
-    @printf("line sources on Γ: Laplace R log R %.1e, cos 2θ %.1e; MH against quadgk %.1e (FMM − direct %.1e); 2D Stokeslet at the nodes against slp2d_velocity_matrix %.1e\n", e1, e2, e3, e3f, e4)
+    e4 = relmax(Evaluator(OpenSurfaces.FilmStokeslet(1.7, Inf), bdR; targets=bdR.x, tol)(ν),
+                deinterleave(stokes2d_slp_velocity_matrix(bdR; μ_2D=1.7, tol) * interleave(ν)))
+    @printf("line sources on Γ: Laplace R log R %.1e, cos 2θ %.1e; MH against quadgk %.1e (FMM − direct %.1e); 2D Stokeslet at the nodes against stokes2d_slp_velocity_matrix %.1e\n", e1, e2, e3, e3f, e4)
     @test max(e1, e2, e3, e4) < 10tol && e3f < 10tol
     @test_throws ArgumentError Evaluator(Stokeslet3D(), bdR; targets=bdR.x[1:3])
     # a kernel bounded at r = 0 (ρ log ρ, 0 there) keeps the adaptive weights on Γ
@@ -216,21 +216,21 @@ end
     @test evaluator_matrix(E) * f ≈ E(f) rtol = 1e-13
     L = Evaluator(slot, bd; targets=ad.x); σ = [x[2] for x in bd.x]
     @test evaluator_matrix(L) * σ ≈ L(σ) rtol = 1e-13
-    @test_throws ArgumentError Evaluator(LaplaceKernel3D(), ad; density=:weighted)
-    @test_throws ArgumentError Evaluator(LaplaceKernel3D(), ad; targets=:boundary)
+    @test_throws ArgumentError Evaluator(Laplace3D(), ad; density=:weighted)
+    @test_throws ArgumentError Evaluator(Laplace3D(), ad; targets=:boundary)
     @test_throws ArgumentError Evaluator(Stokeslet3D(), ad; targets=(:area, :boundary), bd)
-    @test_throws ArgumentError evaluator_matrix(Evaluator(LaplaceKernel3D(), ad; targets=(:area, ad.x[1:4])))
+    @test_throws ArgumentError evaluator_matrix(Evaluator(Laplace3D(), ad; targets=(:area, ad.x[1:4])))
     # a per-call eps: the FMM paths take it, the Ewald plan and a remainder's local sum refuse a different one
     F = [Vec2(x[2], 1) for x in ad.x]
     Ew = Evaluator(Stokeslet3D(), ad)
     @test_throws ArgumentError Ew(F; eps=1e-10)
     @test Ew(F; eps=Ew.eps) == Ew(F)
-    Rd = SymbolKernel(k -> tanh(0.3k) / (2k); base=LaplaceKernel3D(), scale=0.3, outputs=(:value,),
+    Rd = SymbolKernel(k -> tanh(0.3k) / (2k); base=Laplace3D(), scale=0.3, outputs=(:value,),
                       remainder=k -> -1 / (k * (exp(0.6k) + 1)))
-    @test_throws ArgumentError Evaluator(LaplaceKernel3D(), ad; density=:smooth, remainder=Rd)(f; eps=1e-9)
-    Lf = Evaluator(LaplaceKernel3D(), ad; fast=:fmm)
+    @test_throws ArgumentError Evaluator(Laplace3D(), ad; density=:smooth, remainder=Rd)(f; eps=1e-9)
+    Lf = Evaluator(Laplace3D(), ad; fast=:fmm)
     @test Lf(f; eps=1e-10) ≈ Lf(f) rtol = 1e-5
-    @test_throws ArgumentError Evaluator(LaplaceKernel3D(), ad)(f; eps=1e-10)     # its default is Ewald
+    @test_throws ArgumentError Evaluator(Laplace3D(), ad)(f; eps=1e-10)     # its default is Ewald
 end
 
 @testset "operators: evaluator_matrix by shape, mul!, size, local blocks, line traction K(i, r)" begin
@@ -247,11 +247,11 @@ end
     e["tensor + remainder"] = rel(evaluator_matrix(Er) * interleave(F), interleave(Er(F)))
     Eg = Evaluator(LaplaceGradient2D(), ad; density=:smooth, targets=:boundary, bd, fast=:direct, tol)
     e["vector, smooth"] = rel(evaluator_matrix(Eg) * g, interleave(Eg(g)))
-    Eu = Evaluator(LaplaceKernel3D(), ad; upsampling=AreaUpsampling(ad, 12), fast=:direct, tol)
+    Eu = Evaluator(Laplace3D(), ad; upsampling=AreaUpsampling(ad, 12), fast=:direct, tol)
     e["scalar, upsampled"] = rel(evaluator_matrix(Eu) * g, Eu(g))
-    Rd = SymbolKernel(k -> tanh(0.3k) / (2k); base=LaplaceKernel3D(), scale=0.3, outputs=(:value,),
+    Rd = SymbolKernel(k -> tanh(0.3k) / (2k); base=Laplace3D(), scale=0.3, outputs=(:value,),
                       remainder=k -> -1 / (k * (exp(0.6k) + 1)))
-    El = SingleLayer3D(ad; remainder=Rd).E
+    El = Evaluator(Laplace3D(), ad; density=:smooth, remainder=Rd)
     e["scalar, local sum of a remainder"] = rel(evaluator_matrix(El) * g, El(g))
     Ef = Evaluator(Stokeslet3D(; μ_3D=1.5), ad; tol)                      # Ewald: the same operator to eps
     e["tensor, Ewald (to eps)"] = rel(evaluator_matrix(Ef) * interleave(F), interleave(Ef(F)))
@@ -263,16 +263,16 @@ end
     # local blocks: the diagonal blocks of the dense matrix
     idx, blocks = local_blocks(E, panel_groups(ad))
     e["local blocks (tensor)"] = maximum(norm(blocks[k] - M[idx[k], idx[k]]) / norm(M[idx[k], idx[k]]) for k in eachindex(idx))
-    Es = Evaluator(LaplaceKernel3D(), ad; density=:smooth, fast=:direct, tol); Ms = evaluator_matrix(Es)
+    Es = Evaluator(Laplace3D(), ad; density=:smooth, fast=:direct, tol); Ms = evaluator_matrix(Es)
     is_, bs = local_blocks(Es, panel_groups(ad; group=false))
     e["local blocks (scalar, smooth)"] = maximum(norm(bs[k] - Ms[is_[k], is_[k]]) / norm(Ms[is_[k], is_[k]]) for k in eachindex(is_))
-    # off-curve traction from the corrected sum, against slp2d_traction_eval point by point
+    # off-curve traction from the corrected sum, against stokes2d_slp_traction_eval point by point
     lq = LineQuad(bd; tol)
     X = [Vec2(0.95cos(t), 0.6 * 0.95sin(t)) for t in range(0, 2π; length=31)][1:30]
     nX = [normalize(Vec2(cos(t) / 1, sin(t) / 0.6)) for t in range(0, 2π; length=31)][1:30]
     ν = [Vec2(x[1], 1 - x[2]) for x in bd.x]
-    Et = Evaluator(OpenSurfaces.TractionKernel(nX), bd; targets=X, fast=:direct, tol)
-    e["line traction K(i, r)"] = rel(interleave(Et(ν)), interleave([slp2d_traction_eval(lq, X[i], nX[i], ν) for i in eachindex(X)]))
+    Et = Evaluator(OpenSurfaces.StokesTraction2D(nX), bd; targets=X, fast=:direct, tol)
+    e["line traction K(i, r)"] = rel(interleave(Et(ν)), interleave([stokes2d_slp_traction_eval(lq, X[i], nX[i], ν) for i in eachindex(X)]))
     for (k, v) in sort(collect(e)); @printf("operators: %-34s %.1e\n", k, v); end
     @test all(v < 1e-12 for (k, v) in e if k != "tensor, Ewald (to eps)") && e["tensor, Ewald (to eps)"] < 10tol
     @test size(E) == (2N, 2N) && size(Es) == (N, N) && size(Eg) == (2length(bd), N) && size(Eu) == (N, N)
@@ -286,7 +286,7 @@ end
     bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.8sin(θ)), p; tol=1e-4), p)
     g = [1 + 0.3sin(2x[1]) * cos(x[2]) for x in ad.x]
     # remainders: the 3D Laplace kernel at depth 0.3, the bilaplacian gradient at depth H (test_volume.jl)
-    RL = SymbolKernel(k -> tanh(0.3k) / (2k); base=LaplaceKernel3D(), scale=0.3, outputs=(:value,),
+    RL = SymbolKernel(k -> tanh(0.3k) / (2k); base=Laplace3D(), scale=0.3, outputs=(:value,),
                       remainder=k -> -1 / (k * (exp(0.6k) + 1)))
     function Φ(x)
         x < 0.1 && return x^4 * evalpoly(x^2, (1 / 10, -163 / 3150, 49 / 2250, -80614 / 9095625, 19115233 / 5320940625))
@@ -295,10 +295,10 @@ end
         (t^3 - x^3 * ic2) / (t - x * ic2)
     end
     H = 0.5; c0 = -1 + 2 * 1.3476268494 - 2log(2H)
-    RB = SymbolKernel(k -> Φ(k * H) / k^4; base=LaplaceKernel3D(), scale=H, outputs=(:gradient,), regularize=true,
+    RB = SymbolKernel(k -> Φ(k * H) / k^4; base=Laplace3D(), scale=H, outputs=(:gradient,), regularize=true,
                       remainder=k -> (Φ(k * H) - 1) / k^4, q=24, nq=20, far=ρ -> (-(2log(ρ) + c0) / 8π,))
-    Ks = (LaplaceKernel2D(), LaplaceGradient2D(), BiharmonicGradient2D(; κ=0.3), BiharmonicGradient2D(c0),
-          LaplaceKernel3D())
+    Ks = (Laplace2D(), LaplaceGradient2D(), BiharmonicGradient2D(; κ=0.3), BiharmonicGradient2D(c0),
+          Laplace3D())
     Rs = (nothing, nothing, nothing, RB, RL)
     same(E, F) = E.C == F.C && E.trg == F.trg && E.src == F.src && E.w == F.w && typeof(E.far) == typeof(F.far)
     Es = Evaluator(Ks, ad; bd, density=:smooth, targets=(:area, :boundary), remainder=Rs, tol)
@@ -312,11 +312,11 @@ end
     F = [Vec2(cos(x[2]), x[1]) for x in ad.x]
     pts = [Vec2(0.5cos(t), 0.3sin(t)) for t in range(0, 2π; length=40)]
     for tg in (:area, pts)
-        Es = Evaluator((LaplaceKernel3D(), LaplaceGradient2D(), Stokeslet3D()), ad; targets=tg, tol)
-        for (k, K) in enumerate((LaplaceKernel3D(), LaplaceGradient2D(), Stokeslet3D()))
+        Es = Evaluator((Laplace3D(), LaplaceGradient2D(), Stokeslet3D()), ad; targets=tg, tol)
+        for (k, K) in enumerate((Laplace3D(), LaplaceGradient2D(), Stokeslet3D()))
             @test same(Es[k], Evaluator(K, ad; targets=tg, tol))
         end
         @test Es[3](F) == Evaluator(Stokeslet3D(), ad; targets=tg, tol)(F)
     end
-    @test_throws ArgumentError Evaluator((LaplaceKernel2D(), LaplaceKernel3D()), ad; remainder=RL)
+    @test_throws ArgumentError Evaluator((Laplace2D(), Laplace3D()), ad; remainder=RL)
 end

@@ -21,8 +21,8 @@ using OpenSurfaces
 pans = discretize_curve(θ -> Vec2(cos(θ), sin(θ)), 10)   # boundary panels of the unit disc, p = 10
 bd, ad, _ = build_mesh(pans, 10)                          # boundary nodes and area mesh
 
-S = SingleLayer3D(ad)                                     # 3D Laplace single layer on the disc
-u = single_layer(S, ones(length(ad)))                     # within 8e-9 of E(r²)/π
+S = Evaluator(Laplace3D(), ad; density=:smooth)    # 3D Laplace single layer on the disc
+u = S(ones(length(ad)))                            # within 8e-9 of E(r²)/π
 ```
 
 Every solve, fast sum and quadrature takes `tol` (default `DEFAULT_TOL` = 1e-6). The kernel contract is in the

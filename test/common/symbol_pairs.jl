@@ -16,7 +16,7 @@ function exact_tensor(ρ)
     A0 = 1 / (4π * q_(ρ)); A2r = 1 / (4π * (q_(ρ) + c)^2 * q_(ρ))      # A2/ρ²
     (A0 + ρ^2 * A2r, -2A2r)
 end
-scalarK(; kw...) = SymbolKernel(k -> 1 / (2k) + exp(-c * k) / k; base=LaplaceKernel3D(), scale=H, kw...)
+scalarK(; kw...) = SymbolKernel(k -> 1 / (2k) + exp(-c * k) / k; base=Laplace3D(), scale=H, kw...)
 tensorK(; kw...) = SymbolKernel(k -> (1 / k, 1 / (2k) + exp(-c * k) / k); base=Stokeslet3D(), scale=H, kw...)
 
 """Σ_j R(x − y_j) f_j at the targets, R the exact tensor remainder at μ = 1 (all pairs, i = j included)."""

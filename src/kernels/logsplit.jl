@@ -110,7 +110,7 @@ Base.real(K::LogSplitKernel{ComplexF64}) =
 Base.imag(K::LogSplitKernel{ComplexF64}) =
     LogSplitKernel{Float64}(K.ρmax, K.h, K.npan, K.deg, K.nsplit, imag.(K.cA), imag.(K.cB), imag.(K.cK), K.err)
 
-# line sources with targets on Γ (log product rule): a real table's split, as for MHKernel
+# line sources with targets on Γ (log product rule): a real table's split, as for ModHelmholtz2D
 function _log_split(K::LogSplitKernel{Float64}, r, τ)
     a, b = log_split(K, norm(r))
     (Mat2(a, 0, 0, 0), Mat2(b, 0, 0, 0))

@@ -19,7 +19,7 @@ using OpenSurfaces, LinearAlgebra, Printf, Test, QuadGK
     # the line potential of g(y) = sin(y₁) + y₂² against quadgk on each side at a few area nodes
     g(y) = sin(y[1]) + y[2]^2
     tol = 1e-10
-    E = Evaluator(LaplaceKernel3D(), ad; lines=S, fast=:direct, tol)
+    E = Evaluator(Laplace3D(), ad; lines=S, fast=:direct, tol)
     u = E(zeros(N); line=g.(S.bd.x))
     idx = collect(1:211:N)
     function side_integral(x, P)
@@ -29,7 +29,7 @@ using OpenSurfaces, LinearAlgebra, Printf, Test, QuadGK
     ex = [sum(side_integral(ad.x[i], P) for P in S.bd.panels) for i in idx]
     e["line potential vs quadgk"] = maximum(abs.(u[idx] .- ex)) / maximum(abs.(ex))
     # constants: the jump of 1 times n_j, gradient of its line potential
-    G = GradientKernel(LaplaceKernel3D())
+    G = GradientKernel(Laplace3D())
     EG = Evaluator(G, ad; lines=S, fast=:direct, tol)
     c = maximum(maximum(norm.(EG(zeros(N); line=(S.T*ones(N)) .* getindex.(S.n, j)))) for j in 1:2)
     sc = maximum(norm.(EG(zeros(N); line=getindex.(S.n, 1))))                  # an unpaired-like density, for scale

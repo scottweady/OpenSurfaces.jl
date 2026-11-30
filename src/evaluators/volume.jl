@@ -4,7 +4,7 @@
 #   ∇B_{Ω,κ}[σ](x) = (1/8π) ∫_Ω (x − y) (2 log(|x − y|/R) − 1 + 2κ) σ(y) dy,   R = (|Ω|/π)^{1/2},
 # at the area nodes and at the Γ nodes. B is the paper's bilaplacian volume potential
 # (Δ²B = σ); −(Ra/16)∇B[σ] is the surface velocity of the buoyant bulk with a stress-free surface.
-# Each potential is an `Evaluator` (src/evaluators/evaluator.jl) of the kernels LaplaceKernel2D,
+# Each potential is an `Evaluator` (src/evaluators/evaluator.jl) of the kernels Laplace2D,
 # LaplaceGradient2D, BiharmonicGradient2D: FMM2D (Laplace) with the smooth rule, sparse near corrections from
 # `area_correction`. The densities are smooth, so the sources are an unweighted copy of the mesh (Gauss–Legendre in
 # t on every panel; on the edge-weighted panels g is interpolated from the Gauss–Jacobi nodes). Integrating g √(1+t)
@@ -46,7 +46,7 @@ function VolumePotentials(ad::AreaDisc, bd::BoundaryDisc; κ=0.0, remainder=noth
     # Γ values are not used: they cost little against a second pass)
     ks = Any[]; rs = Any[]
     (grad || potential) && (push!(ks, LaplaceGradient2D()); push!(rs, nothing))
-    potential && (push!(ks, LaplaceKernel2D()); push!(rs, nothing))
+    potential && (push!(ks, Laplace2D()); push!(rs, nothing))
     buoyancy && (push!(ks, BiharmonicGradient2D(; κ, R)); push!(rs, remainder))
     es = isempty(ks) ? () : Evaluator(Tuple(ks), ad; bd=bd, density=:smooth, tol=tol, eps=eps, targets=(:area, :boundary),
                                       remainder=Tuple(rs))

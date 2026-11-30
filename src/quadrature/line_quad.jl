@@ -224,7 +224,7 @@ end
 Self-panel weights for G2: target = node i of panel k. 2×2 weights W[j] with
 ∫_{panel k} G2(xᵢ−y) ν(y) ds ≈ Σⱼ W[j] νⱼ.
 """
-function slp2d_self_panel_weights!(W::AbstractVector{Mat2}, lq::LineQuad, k::Int, i::Int; μ_2D::Real=1.0)
+function stokes2d_slp_self_panel_weights!(W::AbstractVector{Mat2}, lq::LineQuad, k::Int, i::Int; μ_2D::Real=1.0)
     bd = lq.bd; P = bd.panels[k]; qsr = lq.qsr
     fill!(W, zero(Mat2))
     si = bd.rule.x[i]
@@ -282,14 +282,14 @@ The split K(r) = A(r) log ρ + S(r) of a kernel with a logarithmic singularity, 
 tangent, for S's limit at r = 0): `(A, S)` as `Mat2`s, or `nothing` if the kernel has no known split.
 """
 _log_split(K, r, τ) = nothing
-_log_split(::LaplaceKernel2D, r, τ) = (Mat2(1 / 2π, 0, 0, 1 / 2π), zero(Mat2))
-function _log_split(K::MHKernel, r, τ)                  # K0(kρ) = −I0(kρ) log ρ + (K0(kρ) + I0(kρ) log ρ)
+_log_split(::Laplace2D, r, τ) = (Mat2(1 / 2π, 0, 0, 1 / 2π), zero(Mat2))
+function _log_split(K::ModHelmholtz2D, r, τ)                  # K0(kρ) = −I0(kρ) log ρ + (K0(kρ) + I0(kρ) log ρ)
     ρ = norm(r); z = K.k * ρ
     i0 = SpecialFunctions.besseli(0, z)
     sm = ρ == 0 ? -log(K.k / 2) - Base.MathConstants.eulergamma : SpecialFunctions.besselk(0, z) + i0 * log(ρ)
     (Mat2(-i0 / 2π, 0, 0, 0), Mat2(sm / 2π, 0, 0, 0))
 end
-function _log_split(K::StokesKernel, r, τ)              # G2 alone: −c log ρ I + c r rᵀ/ρ²
+function _log_split(K::FilmStokeslet, r, τ)              # G2 alone: −c log ρ I + c r rᵀ/ρ²
     isinf(K.μ_3D) || return nothing
     c = 1 / (4π * K.μ_2D); ρ2 = r[1]^2 + r[2]^2
     e = ρ2 == 0 ? τ : r / sqrt(ρ2)
@@ -363,8 +363,8 @@ end
 Sparse correction (2Nₜ × 2N_Γ) for a kernel K(r)::Mat2, or K(i, r) depending on the target i (a traction kernel with
 the normal at each target): accurate weights minus smooth weights K(x−yⱼ) wⱼ, on each near panel (a source node at the target itself has smooth weight 0, as in the fast sums). Off the curve the accurate
 weights are adaptive. Targets on Γ (at nodes or between them, to 1e-12 of a panel length) take the log product rule
-on the panels they lie on, for the kernels with a known split A log ρ + S (`LaplaceKernel2D`, `MHKernel`,
-`StokesKernel` without its 3D part); another kernel that is finite at r = 0 (bounded, e.g. ρ log ρ) keeps the
+on the panels they lie on, for the kernels with a known split A log ρ + S (`Laplace2D`, `ModHelmholtz2D`,
+`FilmStokeslet` without its 3D part); another kernel that is finite at r = 0 (bounded, e.g. ρ log ρ) keeps the
 adaptive weights there; an unbounded one is an `ArgumentError`.
 """
 function line_correction(K, lq::LineQuad, targets::AbstractVector{Vec2},
@@ -389,7 +389,7 @@ function line_correction(K, lq::LineQuad, targets::AbstractVector{Vec2},
         bounded = all(isfinite, (tdep ? _AtTarget(K, oncurve[1]) : K)(zero(Vec2)))
         bounded || throw(ArgumentError("line_correction: targets $(oncurve[1:min(end, 10)])" *
                                        "$(length(oncurve) > 10 ? "…" : "") lie on Γ, where only kernels with a known " *
-                                       "log split (LaplaceKernel2D, MHKernel, the 2D Stokeslet) or bounded at r = 0 " *
+                                       "log split (Laplace2D, ModHelmholtz2D, the 2D Stokeslet) or bounded at r = 0 " *
                                        "have a quadrature; $(typeof(K)) is neither"))
         foreach(empty!, onc)                      # adaptive weights everywhere, as off the curve
     end
@@ -438,21 +438,21 @@ function _line_near_lists_threaded(lq::LineQuad, targets::AbstractVector{Vec2})
 end
 
 """
-    slp2d_correction(lq, targets, near=line_near_lists(lq, targets); μ_2D=1.0)
+    stokes2d_slp_correction(lq, targets, near=line_near_lists(lq, targets); μ_2D=1.0)
 
 Correction for S²ᴰ_Γ at off-curve targets (e.g. area nodes): exact ≈ smooth + C ν.
 """
-slp2d_correction(lq::LineQuad, targets::AbstractVector{Vec2},
+stokes2d_slp_correction(lq::LineQuad, targets::AbstractVector{Vec2},
                  near::AbstractVector=_line_near_lists_threaded(lq, targets); μ_2D::Real=1.0) =
     line_correction(r -> _lq_G2(r, μ_2D), lq, targets, near)
 
 """
-    slp2d_self_correction(lq; μ_2D=1.0)
+    stokes2d_slp_self_correction(lq; μ_2D=1.0)
 
 Correction (2N_Γ × 2N_Γ) for S²ᴰ_Γ with the Γ nodes as targets. The smooth rule excludes
 j = i; the self panel uses log product integration, other near panels adaptive quadrature.
 """
-function slp2d_self_correction(lq::LineQuad; μ_2D::Real=1.0)
+function stokes2d_slp_self_correction(lq::LineQuad; μ_2D::Real=1.0)
     bd = lq.bd; p = bd.p
     K = r -> _lq_G2(r, μ_2D)
     _lq_threaded_assemble(lq, length(bd)) do I, J, V, W, ℓ, stack, it
@@ -462,7 +462,7 @@ function slp2d_self_correction(lq::LineQuad; μ_2D::Real=1.0)
         kself in near || push!(near, kself)
         for k in near
             if k == kself
-                slp2d_self_panel_weights!(W, lq, k, iself; μ_2D=μ_2D)
+                stokes2d_slp_self_panel_weights!(W, lq, k, iself; μ_2D=μ_2D)
             else
                 line_panel_weights!(W, K, x, bd.panels[k], lq, ℓ, stack)
             end
@@ -497,21 +497,21 @@ function line_smooth_matrix(K, bd::BoundaryDisc, targets::AbstractVector{Vec2}; 
 end
 
 """
-    slp2d_velocity_matrix(lq; μ_2D=1.0)   (or slp2d_velocity_matrix(bd; μ_2D, tol))
+    stokes2d_slp_velocity_matrix(lq; μ_2D=1.0)   (or stokes2d_slp_velocity_matrix(bd; μ_2D, tol))
 
 Dense accurate matrix (2N_Γ × 2N_Γ) of S²ᴰ_Γ restricted to Γ (interleaved layout).
 """
-function slp2d_velocity_matrix(lq::LineQuad; μ_2D::Real=1.0)
+function stokes2d_slp_velocity_matrix(lq::LineQuad; μ_2D::Real=1.0)
     A = line_smooth_matrix(r -> _lq_G2(r, μ_2D), lq.bd, lq.bd.x; self=true)
-    C = slp2d_self_correction(lq; μ_2D=μ_2D)
+    C = stokes2d_slp_self_correction(lq; μ_2D=μ_2D)
     rows = rowvals(C); vals = nonzeros(C)
     for j in 1:size(C, 2), idx in nzrange(C, j)
         A[rows[idx], j] += vals[idx]
     end
     A
 end
-slp2d_velocity_matrix(bd::BoundaryDisc; μ_2D::Real=1.0, tol::Real=DEFAULT_TOL) =
-    slp2d_velocity_matrix(LineQuad(bd; tol=tol); μ_2D=μ_2D)
+stokes2d_slp_velocity_matrix(bd::BoundaryDisc; μ_2D::Real=1.0, tol::Real=DEFAULT_TOL) =
+    stokes2d_slp_velocity_matrix(LineQuad(bd; tol=tol); μ_2D=μ_2D)
 
 """
     traction_self_matrix(bd; jump=0.5)
@@ -570,11 +570,11 @@ function line_potential_eval(K, lq::LineQuad, x::Vec2, ν::AbstractVector{Vec2})
 end
 
 """Accurate S²ᴰ_Γ[ν] at off-curve points."""
-slp2d_eval(lq::LineQuad, targets::AbstractVector{Vec2}, ν::AbstractVector{Vec2}; μ_2D::Real=1.0) =
+stokes2d_slp_eval(lq::LineQuad, targets::AbstractVector{Vec2}, ν::AbstractVector{Vec2}; μ_2D::Real=1.0) =
     [line_potential_eval(r -> _lq_G2(r, μ_2D), lq, x, ν) for x in targets]
 
 """Traction (normal `nx`) of S²ᴰ_Γ[ν] at an off-curve point x (independent of μ_2D)."""
-slp2d_traction_eval(lq::LineQuad, x::Vec2, nx::Vec2, ν::AbstractVector{Vec2}) =
+stokes2d_slp_traction_eval(lq::LineQuad, x::Vec2, nx::Vec2, ν::AbstractVector{Vec2}) =
     line_potential_eval(r -> _lq_T2(r, nx), lq, x, ν)
 
 # Interleaved flat vector <-> Vector{Vec2}

@@ -1,7 +1,7 @@
 # Ewald + NUFFT sums of the 2D radial kernels of the film's volume potentials, for points in the plane:
-#   :log   G(ρ) = (1/2π) log ρ          (LaplaceKernel2D; LaplaceGradient2D is its gradient; BiharmonicGradient2D is
+#   :log   G(ρ) = (1/2π) log ρ          (Laplace2D; LaplaceGradient2D is its gradient; BiharmonicGradient2D is
 #                                        three such sums and moments, as on the FMM path)
-#   :mh    G(ρ) = K₀(kρ)/2π             (MHKernel; MHNormalKernel is its gradient at the target, dotted with nₓ)
+#   :mh    G(ρ) = K₀(kρ)/2π             (ModHelmholtz2D; ModHelmholtzNormal2D is its gradient at the target, dotted with nₓ)
 # Both are heat-kernel integrals, G(ρ) = ∓(1/4π) ∫₀^∞ e^{−s k² − ρ²/(4s)} ds/s (k = 0 for log, up to a constant), and
 # the split is at s = σ²/4:
 #   long range  G_L: s ≥ σ²/4, Fourier transform ∓e^{−σ²(k² + |ξ|²)/4}/(k² + |ξ|²), smooth on the length σ;

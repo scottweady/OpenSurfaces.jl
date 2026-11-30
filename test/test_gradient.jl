@@ -12,7 +12,7 @@ relmax(u, v) = maximum(norm.(u .- v)) / maximum(norm.(v))
     p = 8
     pans = discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol=1e-8)
     bd, ad, _ = build_mesh(pans, p)
-    G = GradientKernel(LaplaceKernel3D())
+    G = GradientKernel(Laplace3D())
     # uniform density on the unit disc (stored μ̃ = 1/wfac): ∇ (1/4π) ∫ dA/ρ = (E(r) − K(r))/(π r) x̂, modulus r
     ex = [(m = sum(abs2, x); k = sqrt(m); k < 1e-12 ? zero(Vec2) : (ellipe(m) - ellipk(m)) / (π * k) * x / k) for x in ad.x]
     μ̃ = 1.0 ./ ad.wfac
@@ -37,7 +37,7 @@ relmax(u, v) = maximum(norm.(u .- v)) / maximum(norm.(v))
     dR(ρ) = -besselk(1, ρ / ℓ) / (4π * ℓ^2)
     # (where K0 is not negligible: at ρ = 3, K0 ~ 1e-8 and the table's relative error there is ~1e-4)
     e["kernel_derivative"] = maximum(abs(kernel_derivative(R, ρ) - dR(ρ)) / abs(dR(ρ)) for ρ in (1e-3, 0.05, 0.3, 1.0))
-    GR = GradientKernel(LaplaceKernel3D(), R)
+    GR = GradientKernel(Laplace3D(), R)
     DR = Evaluator(GR, ad; fast=:direct, tol)
     e["Ewald vs direct, LogSplit remainder"] = relmax(Evaluator(GR, ad; fast=:ewald, tol, eps=tol)(f), DR(f)) / tol
     # the on-panel rule: ∇ of the potential at the nodes against central differences of the potential (direct, with
@@ -48,8 +48,8 @@ relmax(u, v) = maximum(norm.(u .- v)) / maximum(norm.(v))
     idx = [i for i in 1:37:length(ad.x) if min(1 - abs(ad.st[i][1]), 1 - abs(ad.st[i][2])) >= 0.1]; h = 1e-5
     fd = map(1:2) do d
         ed = d == 1 ? Vec2(h, 0) : Vec2(0, h)
-        Sp = Evaluator(LaplaceKernel3D(), ad; targets=[ad.x[i] + ed for i in idx], fast=:direct, tol=1e-12)
-        Sm = Evaluator(LaplaceKernel3D(), ad; targets=[ad.x[i] - ed for i in idx], fast=:direct, tol=1e-12)
+        Sp = Evaluator(Laplace3D(), ad; targets=[ad.x[i] + ed for i in idx], fast=:direct, tol=1e-12)
+        Sm = Evaluator(Laplace3D(), ad; targets=[ad.x[i] - ed for i in idx], fast=:direct, tol=1e-12)
         (Sp(fΓ) .- Sm(fΓ)) ./ 2h
     end
     gD = Evaluator(G, ad; fast=:direct, tol=1e-10)(fΓ)[idx]
@@ -67,6 +67,6 @@ relmax(u, v) = maximum(norm.(u .- v)) / maximum(norm.(v))
     @test e["vs differences of the potential"] < 1
     # refused: targets on Γ (a panel side), a tuple of kernels, a tangential edge weight
     @test_throws ArgumentError Evaluator(G, ad; targets=:boundary, bd, fast=:direct)
-    @test_throws ArgumentError Evaluator((G, LaplaceKernel3D()), ad)
-    @test_throws ArgumentError GradientKernel(LaplaceKernel2D())
+    @test_throws ArgumentError Evaluator((G, Laplace3D()), ad)
+    @test_throws ArgumentError GradientKernel(Laplace2D())
 end

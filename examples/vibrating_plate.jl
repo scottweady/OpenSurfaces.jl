@@ -1,7 +1,7 @@
 # Sound from a vibrating plate in a rigid baffle (the plane z = 0), oscillating normal to itself with velocity
 # v e^{−iωt}. Rayleigh's integral gives the pressure on the plate (ρ₀c = 1, wavenumber k),
 #     p(x) = −ik ∫_Ω v(y) G(x − y) dA_y,   G = e^{ikρ}/(2πρ) = 2·1/(4πρ) + (e^{ikρ} − 1)/(2πρ),
-# the singular part with the real `LaplaceKernel3D` evaluator and the bounded remainder with a `ComplexEvaluator`.
+# the singular part with the real `Laplace3D` evaluator and the bounded remainder with a `ComplexEvaluator`.
 # The force on a circular piston of radius a against its classical radiation impedance,
 #     F/(πa² v) = 1 − J₁(2ka)/(ka) − i H₁(2ka)/(ka)    (J₁ Bessel, H₁ Struve),
 # then the pressure and the far field of a star-shaped plate. The far field off the plane is a smooth integral,
@@ -11,7 +11,7 @@ using OpenSurfaces, LinearAlgebra, Printf
 using OpenSurfaces: SpecialFunctions
 
 function pressure(ad, k, v; targets=:area)
-    S = Evaluator(LaplaceKernel3D(), ad; density=:smooth, targets)
+    S = Evaluator(Laplace3D(), ad; density=:smooth, targets)
     R = ComplexEvaluator(r -> (ρ = norm(r); ρ == 0 ? im * k / 2π : (cis(k * ρ) - 1) / (2π * ρ)), ad; density=:smooth, targets)
     -im * k * (2 .* S(v) .+ R * complex.(v))
 end

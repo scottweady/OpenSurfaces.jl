@@ -44,6 +44,6 @@ converges only algebraically. Likewise `ad.w` integrates edge-singular values an
 
 - `FilmEwald` needs distinct area nodes, with no boundary node on an area node (true of `build_mesh`).
 - An `Evaluator` of `Stokeslet3D` takes one target set; with a remainder, Ewald or direct sums only.
-- `MHNormalKernel` takes one target set.
+- `ModHelmholtzNormal2D` takes one target set.
 - An Ewald plan's accuracy is fixed when it's built; only the FMMs take `eps` per call.
 - `evaluator_matrix` is dense: 130 MB for the 4000-node unit disc at p = 10 with a scalar kernel.

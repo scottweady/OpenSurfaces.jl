@@ -4,7 +4,7 @@
 # `fast = :auto` with few targets: the direct sum. An Ewald apply costs about a·N_src whatever the targets (its grid
 # grows with the sources), the direct sum b·N_src·N_trg, so the crossover is a number of targets, and it grows with
 # the accuracy (the grid's points per σ). Measured on 13.9k sources, 16 threads (WORKLOG 2026-11-14), for the 3D
-# Laplace kernel, Stokeslet3D, StokesKernel and a scalar SymbolKernel: 1000–2000 targets at eps 1e-6, 8000–20000 at
+# Laplace kernel, Stokeslet3D, FilmStokeslet and a scalar SymbolKernel: 1000–2000 targets at eps 1e-6, 8000–20000 at
 # 1e-10.
 _direct_targets(eps) = 2000 * (log10(1 / eps) / 6)^3.5
 _few_targets(trg, eps) = sum(length, trg) < _direct_targets(eps)
@@ -25,7 +25,7 @@ function _area_far(K::Stokeslet3D, R, fast, plan, src, trg, self, C, eps)
     _EwaldFar(self ? EwaldStokes3D(src; μ_3D=K.μ, remainder=R, tol=eps) :
                      EwaldStokes3D(src, trg[1]; μ_3D=K.μ, remainder=R, tol=eps))
 end
-function _area_far(K::Union{LaplaceKernel3D,BiharmonicGradient2D}, R, fast, plan, src, trg, self, C, eps)
+function _area_far(K::Union{Laplace3D,BiharmonicGradient2D}, R, fast, plan, src, trg, self, C, eps)
     if R !== nothing && K isa BiharmonicGradient2D && R.far !== nothing
         # Ewald of the whole kernel (the long range samples deep part + remainder, which cancel to a decaying kernel)
         fast in (:auto, :ewald, :direct) ||
@@ -39,9 +39,9 @@ function _area_far(K::Union{LaplaceKernel3D,BiharmonicGradient2D}, R, fast, plan
     end
     if R !== nothing
         R.far === nothing || K isa BiharmonicGradient2D ||
-            throw(ArgumentError("Evaluator: a LaplaceKernel3D remainder with a far field: use the SymbolKernel " *
+            throw(ArgumentError("Evaluator: a Laplace3D remainder with a far field: use the SymbolKernel " *
                                 "itself as the kernel (Ewald of the whole kernel)"))
-        sc = K isa LaplaceKernel3D
+        sc = K isa Laplace3D
         dmax = maximum(_max_pair_distance(c, X, src; interleaved=!sc) for (c, X) in zip(C, trg))
         dmax < table_range(R) ||
             error("Evaluator: near corrections reach $(dmax / R.scale) × scale, beyond the remainder's table " *
@@ -52,41 +52,41 @@ function _area_far(K::Union{LaplaceKernel3D,BiharmonicGradient2D}, R, fast, plan
     fast === :direct && return _DirectFar()
     K isa BiharmonicGradient2D && return fast === :ewald ? _radial_far(:log, :bgrad, src, trg, 0.0, eps) : _RFMM2DFar(:bgrad)
     fast === :auto && plan === nothing && _few_targets(trg, eps) && return _DirectFar()
-    fast in (:auto, :ewald, :fmm) || throw(ArgumentError("Evaluator: fast = :auto, :ewald, :fmm or :direct for LaplaceKernel3D"))
+    fast in (:auto, :ewald, :fmm) || throw(ArgumentError("Evaluator: fast = :auto, :ewald, :fmm or :direct for Laplace3D"))
     fast === :fmm && plan === nothing && return _FMM3DLaplaceFar()
     plan === nothing || plan isa EwaldLaplace3D ||
-        throw(ArgumentError("Evaluator: the plan of a LaplaceKernel3D is an EwaldLaplace3D"))
+        throw(ArgumentError("Evaluator: the plan of a Laplace3D is an EwaldLaplace3D"))
     plan !== nothing && return _EwaldLaplaceFar(plan)
     X = reduce(vcat, trg)
     _EwaldLaplaceFar(length(trg) == 1 && X == src ? EwaldLaplace3D(src; tol=eps) : EwaldLaplace3D(src, X; tol=eps))
 end
-function _area_far(K::Union{LaplaceKernel2D,LaplaceGradient2D,MHKernel,MHNormalKernel}, R, fast, plan, src, trg, self, C, eps)
+function _area_far(K::Union{Laplace2D,LaplaceGradient2D,ModHelmholtz2D,ModHelmholtzNormal2D}, R, fast, plan, src, trg, self, C, eps)
     R === nothing || throw(ArgumentError("Evaluator: no remainder for $(typeof(K))"))
     fast === :direct && return _DirectFar()
     fast in (:auto, :ewald, :fmm) || throw(ArgumentError("Evaluator: fast = :auto, :ewald, :fmm or :direct for $(typeof(K))"))
     if fast === :ewald                   # :auto: FMM2D, faster than Ewald at the same accuracy (studies/laplace_ewald)
-        return K isa LaplaceKernel2D ? _radial_far(:log, :value, src, trg, 0.0, eps) :
+        return K isa Laplace2D ? _radial_far(:log, :value, src, trg, 0.0, eps) :
                K isa LaplaceGradient2D ? _radial_far(:log, :gradient, src, trg, 0.0, eps) :
-               K isa MHKernel ? _radial_far(:mh, :value, src, trg, K.k, eps) : _radial_far(:mh, :normal, src, trg, K.k, eps)
+               K isa ModHelmholtz2D ? _radial_far(:mh, :value, src, trg, K.k, eps) : _radial_far(:mh, :normal, src, trg, K.k, eps)
     end
-    K isa LaplaceKernel2D ? _RFMM2DFar(:value) : K isa LaplaceGradient2D ? _RFMM2DFar(:gradient) :
-        K isa MHKernel ? _HFMM2DFar(:value) : _HFMM2DFar(:normal)
+    K isa Laplace2D ? _RFMM2DFar(:value) : K isa LaplaceGradient2D ? _RFMM2DFar(:gradient) :
+        K isa ModHelmholtz2D ? _HFMM2DFar(:value) : _HFMM2DFar(:normal)
 end
 function _radial_far(kind, out, src, trg, k, eps)
     X = reduce(vcat, trg)
     kw = (; k, out=out in (:gradient, :normal) ? :gradient : :value, nd=out === :bgrad ? 3 : 1, tol=eps)
     _RadialEwaldFar(length(trg) == 1 && X == src ? RadialEwald2D(kind, src; kw...) : RadialEwald2D(kind, src, X; kw...), out)
 end
-# a SymbolKernel as the kernel itself (base Stokeslet3D or LaplaceKernel3D): Ewald of the whole kernel, its remainder
+# a SymbolKernel as the kernel itself (base Stokeslet3D or Laplace3D): Ewald of the whole kernel, its remainder
 # split by weight (any decay; src/kernels/ewald.jl), coincident pairs skipped as by the direct sum
 function _area_far(K::SymbolKernel, R, fast, plan, src, trg, self, C, eps)
     R === nothing || throw(ArgumentError("Evaluator: no remainder for $(typeof(K))"))
     fast in (:auto, :ewald, :direct) ||
         throw(ArgumentError("Evaluator: fast = :auto, :ewald or :direct for a SymbolKernel"))
-    ok = K.base isa Stokeslet3D ? K.tensor : K.base isa LaplaceKernel3D && !K.tensor && :value in K.outputs
+    ok = K.base isa Stokeslet3D ? K.tensor : K.base isa Laplace3D && !K.tensor && :value in K.outputs
     if fast === :direct || !ok || (fast === :auto && _few_targets(trg, eps))
         fast === :ewald && throw(ArgumentError("Evaluator: Ewald sums a SymbolKernel with base Stokeslet3D (tensor) " *
-                                               "or LaplaceKernel3D (scalar, with :value)"))
+                                               "or Laplace3D (scalar, with :value)"))
         return _DirectFar()
     end
     X = reduce(vcat, trg)
@@ -98,17 +98,17 @@ function _area_far(K::SymbolKernel, R, fast, plan, src, trg, self, C, eps)
     _EwaldLaplaceFar(length(trg) == 1 && X == src ? EwaldLaplace3D(src; remainder=K, tol=eps) :
                                                   EwaldLaplace3D(src, X; remainder=K, tol=eps))
 end
-# StokesKernel(μ_2D, μ_3D) = G2 + G3: one Ewald plan of both (Hasimoto's split of G2, the erf split of G3)
-function _area_far(K::StokesKernel, R, fast, plan, src, trg, self, C, eps)
-    R === nothing || throw(ArgumentError("Evaluator: no remainder for StokesKernel (use Stokeslet3D with a remainder)"))
-    fast in (:auto, :ewald, :direct) || throw(ArgumentError("Evaluator: fast = :auto, :ewald or :direct for StokesKernel"))
+# FilmStokeslet(μ_2D, μ_3D) = G2 + G3: one Ewald plan of both (Hasimoto's split of G2, the erf split of G3)
+function _area_far(K::FilmStokeslet, R, fast, plan, src, trg, self, C, eps)
+    R === nothing || throw(ArgumentError("Evaluator: no remainder for FilmStokeslet (use Stokeslet3D with a remainder)"))
+    fast in (:auto, :ewald, :direct) || throw(ArgumentError("Evaluator: fast = :auto, :ewald or :direct for FilmStokeslet"))
     (fast === :direct || !(isfinite(K.μ_2D) || isfinite(K.μ_3D)) || (fast === :auto && _few_targets(trg, eps))) &&
         return _DirectFar()
-    length(trg) == 1 || throw(ArgumentError("Evaluator: one target set for StokesKernel under Ewald"))
+    length(trg) == 1 || throw(ArgumentError("Evaluator: one target set for FilmStokeslet under Ewald"))
     _EwaldFar(self ? EwaldStokes3D(src; μ_3D=K.μ_3D, μ_2D=K.μ_2D, tol=eps) :
                      EwaldStokes3D(src, trg[1]; μ_3D=K.μ_3D, μ_2D=K.μ_2D, tol=eps))
 end
-# the gradient of LaplaceKernel3D or of a scalar SymbolKernel (base LaplaceKernel3D): Ewald with out = :gradient (the
+# the gradient of Laplace3D or of a scalar SymbolKernel (base Laplace3D): Ewald with out = :gradient (the
 # SymbolKernel as the plan's remainder); a given plan (several densities: `nd`) must be such a plan
 function _area_far(K::GradientKernel, R, fast, plan, src, trg, self, C, eps)
     R === nothing || throw(ArgumentError("Evaluator: no remainder for a GradientKernel (pass the SymbolKernel to it)"))
@@ -239,7 +239,7 @@ end
 
 """Σ_{|x−y| < ρc} (1/(4πρ) + ℓ(ρ)) q at the targets T; with `self`, a target on a source node takes its smooth part
 ℓ(0) there (ℓ smooth, integrated by the smooth rule; without it, the corrections hold the whole kernel there)."""
-function _local_sum(::LaplaceKernel3D, R::SymbolKernel, q, src, T, cells, cell, ρc, self::Bool=true)
+function _local_sum(::Laplace3D, R::SymbolKernel, q, src, T, cells, cell, ρc, self::Bool=true)
     l0 = R.table(0.0)[1]
     out = zeros(length(T))
     _chunked_foreach(length(T)) do b, i

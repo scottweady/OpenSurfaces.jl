@@ -24,13 +24,13 @@ end
         bd = curve_disc(circle(), 16, p); lq = LineQuad_(bd; tol=1e-10)
         ν = copy(bd.n)
         # on Γ
-        A = slp2d_velocity_matrix(lq)
+        A = stokes2d_slp_velocity_matrix(lq)
         @test maximum(abs, A * flat(ν)) < 1e-13
         # inside, incl. 1e-8 × panel length from Γ, through smooth + sparse correction
         tg = near_targets(bd, lq, (1, 5), (-1.0, -0.6, 0.0, 0.97), (0.3, 1e-2, 1e-5, 1e-8))
         push!(tg, Vec2(0, 0), Vec2(0.3, -0.2))
         S = line_smooth_matrix(r -> G2t(r), bd, tg)
-        C = slp2d_correction(lq, tg)
+        C = stokes2d_slp_correction(lq, tg)
         u = vecs(S * flat(ν) + C * flat(ν))
         @test maximum(norm, u) < 1e-13
         @test maximum(norm, vecs(S * flat(ν))) > 1e-3        # the smooth rule alone is wrong
@@ -49,10 +49,10 @@ end
 @testset "S[n] = 0, traction = n on a star" begin
     bd = curve_disc(star(), 64, 12); lq = LineQuad_(bd; tol=1e-10)
     ν = copy(bd.n)
-    @test maximum(abs, slp2d_velocity_matrix(lq) * flat(ν)) < 1e-11
+    @test maximum(abs, stokes2d_slp_velocity_matrix(lq) * flat(ν)) < 1e-11
     @test maximum(norm, vecs(traction_self_matrix(bd) * flat(ν)) .- bd.n) < 1e-10
     tg = near_targets(bd, lq, (1, 9, 40), (-0.99, 0.2), (1e-2, 1e-8))
-    @test maximum(norm, slp2d_eval(lq, tg, ν)) < 1e-11
+    @test maximum(norm, stokes2d_slp_eval(lq, tg, ν)) < 1e-11
 end
 
 @testset "constant density on a circle of radius a" begin
@@ -61,12 +61,12 @@ end
         bd = curve_disc(circle(a), 16, 10); lq = LineQuad_(bd; tol=1e-10)
         ν = fill(Vec2(1, 0), length(bd))
         uex = Vec2(a / μ_2D * (0.25 - 0.5 * log(a)), 0)
-        uΓ = vecs(slp2d_velocity_matrix(lq; μ_2D=μ_2D) * flat(ν))
+        uΓ = vecs(stokes2d_slp_velocity_matrix(lq; μ_2D=μ_2D) * flat(ν))
         @test maximum(norm, uΓ .- Ref(uex)) < 1e-13 * max(1, a)
         tg = near_targets(bd, lq, (2, 11), (-1.0, 0.0, 0.5), (0.5, 1e-3, 1e-8))
         push!(tg, Vec2(0, 0))
         u = vecs(line_smooth_matrix(r -> G2t(r, μ_2D), bd, tg) * flat(ν) +
-                 slp2d_correction(lq, tg; μ_2D=μ_2D) * flat(ν))
+                 stokes2d_slp_correction(lq, tg; μ_2D=μ_2D) * flat(ν))
         @test maximum(norm, u .- Ref(uex)) < 1e-13 * max(1, a)
     end
 end
@@ -74,12 +74,12 @@ end
 @testset "smooth curves vs QuadGK (on Γ and near)" begin
     for (f, K, p, tol) in ((ellipse(), 32, 10, 1e-12), (star(), 64, 10, 1e-12))
         bd = curve_disc(f, K, p); lq = LineQuad_(bd; tol=1e-10); ν = smooth_density(bd)
-        A = slp2d_velocity_matrix(lq)
+        A = stokes2d_slp_velocity_matrix(lq)
         u = vecs(A * flat(ν))
         e_on = maximum(norm(u[it] - ref_total_node(G2t, bd, it, ν)) for it in (1, 2, p ÷ 2, p, p + 1, 3p + 4))
         tg = near_targets(bd, lq, (1, 7), (-1.0, -0.999, 0.0, 0.31, 0.9999), (1e-1, 1e-2, 1e-4, 1e-8))
         append!(tg, near_targets(bd, lq, (3,), (-0.5, 0.5), (1e-2, 1e-6); side=+1))   # exterior
-        un = vecs(line_smooth_matrix(r -> G2t(r), bd, tg) * flat(ν) + slp2d_correction(lq, tg) * flat(ν))
+        un = vecs(line_smooth_matrix(r -> G2t(r), bd, tg) * flat(ν) + stokes2d_slp_correction(lq, tg) * flat(ν))
         e_near = maximum(norm(un[m] - ref_total(G2t, bd, tg[m], ν)) for m in eachindex(tg))
         @test e_on < tol
         @test e_near < tol
@@ -105,8 +105,8 @@ end
             @test norm(t[it] - (0.5ν[it] + ref_traction_pv(bd, it, ν))) < tol
             # vs the limit from inside/outside (Richardson in the distance ε)
             ε = 1e-5 * lq.len[k]; n = bd.n[it]
-            tin(e) = slp2d_traction_eval(lq, bd.x[it] - e * n, n, ν)
-            tex(e) = slp2d_traction_eval(lq, bd.x[it] + e * n, n, ν)
+            tin(e) = stokes2d_slp_traction_eval(lq, bd.x[it] - e * n, n, ν)
+            tex(e) = stokes2d_slp_traction_eval(lq, bd.x[it] + e * n, n, ν)
             ti = 2tin(ε) - tin(2ε); te = 2tex(ε) - tex(2ε)
             @test norm(ti - t[it]) < 1e-8
             @test norm(ti - te - ν[it]) < 1e-8                                   # t_int − t_ext = +ν
@@ -144,9 +144,9 @@ end
 
 @testset "correction layout and self exclusion" begin
     bd = curve_disc(ellipse(), 16, 10); lq = LineQuad_(bd; tol=1e-10)
-    C = slp2d_self_correction(lq)
+    C = stokes2d_slp_self_correction(lq)
     S = line_smooth_matrix(r -> G2t(r), bd, bd.x; self=true)
-    A = slp2d_velocity_matrix(lq)
+    A = stokes2d_slp_velocity_matrix(lq)
     @test norm(A - (S + Matrix(C))) < 1e-14 * norm(A)
     @test all(S[2i-1:2i, 2i-1:2i] == zeros(2, 2) for i in 1:length(bd))
     @test size(C) == (2length(bd), 2length(bd))
@@ -287,20 +287,20 @@ end
     p = 14; tol = 1e-4
     _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol=1e-6), p)
     f = (1 ./ sqrt.(1 .- norm.(ad.x) .^ 2)) ./ ad.wfac
-    e = maximum(abs.(Evaluator(LaplaceKernel3D(), ad; tol)(f) .- π / 4))
+    e = maximum(abs.(Evaluator(Laplace3D(), ad; tol)(f) .- π / 4))
     # the options reach area_correction: a wider near zone, and the far sum on an upsampled rule
     p = 10; tol = 1e-6
     _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p; tol=1e-6), p)
     f = (1 ./ sqrt.(1 .- norm.(ad.x) .^ 2)) ./ ad.wfac
-    u0 = Evaluator(LaplaceKernel3D(), ad; tol)(f)
-    E1 = Evaluator(LaplaceKernel3D(), ad; tol, near_factor=2.0)
-    E2 = Evaluator(LaplaceKernel3D(), ad; tol, upsampling=AreaUpsampling(ad, 14))
+    u0 = Evaluator(Laplace3D(), ad; tol)(f)
+    E1 = Evaluator(Laplace3D(), ad; tol, near_factor=2.0)
+    E2 = Evaluator(Laplace3D(), ad; tol, upsampling=AreaUpsampling(ad, 14))
     e1 = maximum(abs.(E1(f) .- π / 4)); e2 = maximum(abs.(E2(f) .- π / 4)); e0 = maximum(abs.(u0 .- π / 4))
     @printf("S[1/ω] = π/4: p = 14, tol 1e-4: %.1e; p = 10, tol 1e-6: default %.1e, near_factor 2 %.1e, upsampled (q = 14) %.1e\n",
             e, e0, e1, e2)
     @test e < tol && max(e0, e1, e2) < 10tol
-    @test nnz(E1.C[1]) > nnz(Evaluator(LaplaceKernel3D(), ad; tol).C[1])
-    @test_throws ArgumentError Evaluator(LaplaceKernel3D(), ad; density=:smooth, upsampling=AreaUpsampling(ad, 12))
+    @test nnz(E1.C[1]) > nnz(Evaluator(Laplace3D(), ad; tol).C[1])
+    @test_throws ArgumentError Evaluator(Laplace3D(), ad; density=:smooth, upsampling=AreaUpsampling(ad, 12))
 end
 
 @testset "several scalar kernels in one pass (ncomp)" begin

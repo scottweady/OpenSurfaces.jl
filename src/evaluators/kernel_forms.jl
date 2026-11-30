@@ -11,8 +11,8 @@ scalar returns a 2×2 form with entries outside slot [1, 1]; a plain closure can
 type).
 """
 kernel_shape(::Stokeslet3D) = (2, 2)
-kernel_shape(::StokesKernel) = (2, 2)
-kernel_shape(::TractionKernel) = (2, 2)
+kernel_shape(::FilmStokeslet) = (2, 2)
+kernel_shape(::StokesTraction2D) = (2, 2)
 kernel_shape(::LaplaceGradient2D) = (2, 1)
 kernel_shape(::BiharmonicGradient2D) = (2, 1)
 kernel_shape(::GradientKernel) = (2, 1)
@@ -63,14 +63,14 @@ struct _Laplace3DMat end
 # A remainder that decays algebraically has a cone or a log at ρ = 0, which the smooth rule does not integrate to tol
 # (Debye: 4e-5 whatever tol): the near corrections then take the whole kernel, base + remainder (`_local_sum` drops
 # the self term). One that decays exponentially is smooth: the corrections of the base alone, as before.
-_whole_corrections(K, R) = R isa SymbolKernel && R.decay === :algebraic && K isa Union{LaplaceKernel3D,BiharmonicGradient2D}
+_whole_corrections(K, R) = R isa SymbolKernel && R.decay === :algebraic && K isa Union{Laplace3D,BiharmonicGradient2D}
 
 """Base + remainder in the 2×2 form of the corrections: (1/(4πρ) + ℓ(ρ)) I, or ((2 log ρ + c0)/8π + q(ρ)) r."""
 struct _WholeKernel{K,R}
     base::K
     R::R
 end
-@inline function (W::_WholeKernel{LaplaceKernel3D})(r::Vec2)
+@inline function (W::_WholeKernel{Laplace3D})(r::Vec2)
     ρ = norm(r); g = 1 / (4π * ρ) + W.R.table(ρ)[1]
     Mat2(g, 0, 0, g)
 end
@@ -81,8 +81,8 @@ end
     Mat2(r[1] * f, r[2] * f, 0, 0)
 end
 
-_correction_kernel(K::Stokeslet3D, scalar) = StokesKernel(Inf, K.μ)
-_correction_kernel(::LaplaceKernel3D, scalar) = _Laplace3DMat()
+_correction_kernel(K::Stokeslet3D, scalar) = FilmStokeslet(Inf, K.μ)
+_correction_kernel(::Laplace3D, scalar) = _Laplace3DMat()
 _correction_kernel(K, scalar) = scalar ? _ScalarAsMat(K) : K      # kernels that return their 2×2 form, or g · I
 
 _slots(C, (nout, nin)) = nout == 1 ? C[1:2:end, 1:2:end] : nin == 1 ? C[:, 1:2:end] : C

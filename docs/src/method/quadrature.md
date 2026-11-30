@@ -60,7 +60,7 @@ Adaptive bisection of the near panels with Gauss–Legendre leaves.
 
 The logarithm is split off, ``-\log|r(s)| = -\log|s_i - s| - \log(|r(s)|/|s_i - s|)``, and the first part is
 integrated exactly against Legendre polynomials (`log_product_weights`). This needs the kernel's split
-``A\log\rho + S``, known for `LaplaceKernel2D`, `MHKernel`, the 2D Stokeslet and `LogSplitKernel`. Kernels bounded at
+``A\log\rho + S``, known for `Laplace2D`, `ModHelmholtz2D`, the 2D Stokeslet and `LogSplitKernel`. Kernels bounded at
 ``r = 0`` use the adaptive weights; other unbounded kernels are refused.
 
 ### The traction
