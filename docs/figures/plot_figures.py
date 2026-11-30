@@ -1,6 +1,6 @@
 # The figures of OpenSurfaces' documentation, from the CSV files of make_data.jl, in the light and dark renderings
 # of the site (docs/src/assets/<name>-light.png, -dark.png):
-#   for m in light dark; do FIGSTYLE_DOCS=$m ~/miniconda3/bin/python docs/figures/plot_figures.py; done
+#   for m in light dark; do FIGSTYLE_DOCS=$m ~/miniconda3/envs/figures/bin/python docs/figures/plot_figures.py; done
 # (from the package root). Mesh panels are colored by their class (figstyle's MESH roles), cases and methods by the
 # qualitative palette, fields by FIELD; exact values and error = tol are dashed lines in the ink color.
 import csv, os, sys
@@ -97,8 +97,8 @@ def gallery():
     zx, zy = (1.44, 1.615), (-0.0875, 0.0875)            # the zoom box, at the tip of the outer ellipse
     ax0.add_patch(Rectangle((zx[0], zy[0]), zx[1] - zx[0], zy[1] - zy[0], fill=False, ec=fs.INK, lw=0.8, zorder=5))
     handles = [Patch(facecolor=fs.MESH[k], edgecolor=fs.MESH[k], alpha=0.6, label=l) for k, l in
-               (("weighted", "weighted edge layer"), ("graded", "graded layers"), ("interior", "interior"))]
-    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, -0.075), ncol=3, fontsize=8.5,
+               (("weighted", "edge layer"), ("interior", "interior"))]
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, -0.075), ncol=2, fontsize=8.5,
                handlelength=1.2, columnspacing=2.0)
     ax0.set_xlabel("film with two holes and a second drop")
     fs.panel(ax0, "a")
@@ -109,7 +109,7 @@ def gallery():
         m = nodes["class"] == k
         ax1.plot(nodes["x"][m], nodes["y"][m], "o", color=fs.MESH[k], ms=1.3, mew=0, zorder=4)
     ax1.set_xlim(*zx); ax1.set_ylim(*zy); ax1.set_aspect("equal"); ax1.set_xticks([]); ax1.set_yticks([])
-    ax1.set_xlabel(r"edge layers at $\Gamma$")
+    ax1.set_xlabel(r"edge layer at $\Gamma$")
     fs.panel(ax1, "b")
     # (c) the single layer potential of a unit density
     im = ax2.pcolormesh(xs, ys, np.ma.masked_invalid(U), cmap=fs.FIELD, shading="auto", rasterized=True)
@@ -145,32 +145,39 @@ def by_case(ax, d, x, key, order=None):
         fs.line(ax, d[x][m], d["error"][m], fs.QUAL[k], label=LABELS.get(name, name))
 
 
-def convergence():
-    fig, axs = plt.subplots(1, 4, figsize=(fs.WIDTH * 1.35, 3.0))
-    d = read("conv_area.csv")
-    by_case(axs[0], d, "p", "case")
-    logy(axs[0]); axs[0].set_xticks([6, 8, 10, 12, 14])
-    axs[0].set_xlabel(r"order, $p$"); axs[0].set_ylabel("max error, area quadrature")
-    below(axs[0]); fs.panel(axs[0], "a")
-    d = read("conv_line.csv")
-    by_case(axs[1], d, "p", "case", ["Laplace, on Γ", "Laplace, near Γ", "Stokes, on Γ", "Stokes, near Γ"])
-    logy(axs[1]); axs[1].set_xticks([4, 8, 12, 16])
-    axs[1].set_xlabel(r"order, $p$"); axs[1].set_ylabel("max error, boundary quadrature")
-    below(axs[1]); fs.panel(axs[1], "b")
-    d = read("conv_fast.csv")
-    by_case(axs[2], d, "tol", "method")
-    t = np.array([d["tol"].min(), d["tol"].max()])
-    fs.ref(axs[2], t, t, label=r"error $=$ tol")
-    loglog(axs[2]); axs[2].invert_xaxis()
-    axs[2].set_xlabel(r"requested tolerance, tol"); axs[2].set_ylabel("relative error, fast sums")
-    below(axs[2]); fs.panel(axs[2], "c")
-    d = read("conv_symbol.csv")
-    by_case(axs[3], d, "nq", "kernel")
-    logy(axs[3]); axs[3].set_xticks([4, 8, 12, 16, 20]); axs[3].set_xlabel(r"Chebyshev points per panel, $n_q$")
-    axs[3].set_ylabel("relative error, symbol tables")
-    below(axs[3]); fs.panel(axs[3], "d")
-    fig.tight_layout(w_pad=1.2)
-    fs.save(fig, "convergence")
+def one(name, xlabel, ylabel, draw, xticks=None, ncol=2):
+    """One validation figure: a single axes, the legend under it."""
+    fig, ax = plt.subplots(figsize=(fs.WIDTH * 0.62, 2.9))
+    draw(ax)
+    if xticks is not None:
+        ax.set_xticks(xticks)
+    ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), fontsize=7.5, ncol=ncol)
+    fig.tight_layout()
+    fs.save(fig, name)
+
+
+def validation():
+    """The figures of the Validation page, one per check (validation-area, -line, -fast, -symbol)."""
+    def area(ax):
+        by_case(ax, read("conv_area.csv"), "p", "case"); logy(ax)
+    one("validation-area", r"order, $p$", "max error", area, [6, 8, 10, 12, 14])
+
+    def line(ax):
+        by_case(ax, read("conv_line.csv"), "p", "case", ["Laplace, on Γ", "Laplace, near Γ", "Stokes, on Γ", "Stokes, near Γ"])
+        logy(ax)
+    one("validation-line", r"order, $p$", "max error", line, [4, 8, 12, 16])
+
+    def fast(ax):
+        d = read("conv_fast.csv"); by_case(ax, d, "tol", "method")
+        t = np.array([d["tol"].min(), d["tol"].max()])
+        fs.ref(ax, t, t, label=r"error $=$ tol")
+        loglog(ax); ax.invert_xaxis()
+    one("validation-fast", "requested tolerance, tol", "relative error", fast)
+
+    def symbol(ax):
+        by_case(ax, read("conv_symbol.csv"), "nq", "kernel"); logy(ax)
+    one("validation-symbol", r"Chebyshev points per panel, $n_q$", "relative error", symbol, [4, 8, 12, 16, 20], ncol=1)
 
 
 # ---- examples -------------------------------------------------------------------------------------------------------
@@ -288,6 +295,6 @@ def pointwise():
 
 
 gallery()
-convergence()
+validation()
 examples()
 pointwise()

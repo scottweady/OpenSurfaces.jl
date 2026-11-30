@@ -1,13 +1,13 @@
 p,case,quantity,error
-8,"charged disc","density",1.6791460733189822e-5
-8,"charged disc","total",1.164373042428224e-10
-8,"rigid disc","density",2.1435144752455923e-5
-8,"rigid disc","total",1.1428848227468126e-10
-10,"charged disc","density",2.033839742843213e-6
-10,"charged disc","total",5.208056208516609e-12
-10,"rigid disc","density",2.9772450632762676e-6
-10,"rigid disc","total",5.293864897273546e-12
-12,"charged disc","density",2.0759622998411942e-7
-12,"charged disc","total",6.294964549624638e-13
-12,"rigid disc","density",2.9656634035184174e-7
-12,"rigid disc","total",6.236998505863742e-13
+8,"charged disc","density",4.770103575268969e-5
+8,"charged disc","total",2.3349397970662267e-9
+8,"rigid disc","density",5.353388706035818e-5
+8,"rigid disc","total",2.325441266978981e-9
+10,"charged disc","density",6.8041173946209454e-6
+10,"charged disc","total",1.0674483519323985e-10
+10,"rigid disc","density",7.41355964149203e-6
+10,"rigid disc","total",1.0640069841865541e-10
+12,"charged disc","density",9.56926123674151e-7
+12,"charged disc","total",6.8758332361085195e-12
+12,"rigid disc","density",1.0777083627446378e-6
+12,"rigid disc","total",6.827039986565053e-12
