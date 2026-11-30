@@ -79,7 +79,9 @@ and works with tensor kernels only. A `ScalarEdgeWeight` applies it to every com
 \qquad \psi(x) \approx x^{\beta}\,(1 + c_1 x\log x + c_2 x) \quad (x < x_0),
 ```
 
-and works with any kernel. With ``\beta = 1/2`` it cancels the ``d^{-1/2}``, giving a bounded density.
+and works with any real kernel. With ``\beta = 1/2`` it cancels the ``d^{-1/2}``, giving a bounded density.
+In both, ``\tilde\mu`` keeps the basis of the default weight (a polynomial in ``\sigma``), so the profile need only
+carry the terms that basis lacks.
 
 Both tabulate ``\psi`` on geometric panels ``[x_0 2^{k-1}, x_0 2^k]``, with the head series below ``x_0`` and a power
 tail above. `with_scale(ψ, ℓ)` rescales the profile. `point_density(ad, μ̃)` gives ``\mu`` at the nodes and

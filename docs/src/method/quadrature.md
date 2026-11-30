@@ -24,7 +24,8 @@ with ``\ell_m`` the Lagrange basis and ``(s_q, t_q, \omega_q)`` a rule adapted t
 A target on the panel (at a node, side, corner or on ``\Gamma``) gets a polar rule with its apex at the target.
 The panel is cut into triangles from the apex, whose Jacobian cancels ``1/\rho``. The radial rule clusters at the apex,
 and the angular rule is refined toward the kernel's complex singularities, so apexes close to a side work too. On a
-weighted panel the coordinates remove the ``(1 + t)^{-1/2}`` weight exactly.
+weighted panel the coordinates remove the ``(1 + t)^{-1/2}`` weight exactly; an edge profile ``\psi(d/\ell)`` is
+evaluated in the integrand.
 
 ### Targets off the panel
 

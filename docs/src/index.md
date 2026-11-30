@@ -13,9 +13,9 @@ u(x) = \int_\Omega K(x - y)\,\mu(y)\,dA_y, \qquad v(x) = \int_\Gamma K(x - y)\,\
 at mesh nodes or any points of the plane, to a set tolerance. It
 
 - **meshes the domain** with high-order panels and a layer of edge panels whose weights carry the density's behaviour
-  at the edge (``d`` the distance to ``\Gamma``): the ``d^{-1/2}`` singularity of first-kind equations by default, any
-  other known profile ``\psi(d/\ell)`` passed as an `EdgeWeight` ([An edge profile](@ref)), or none for a smooth
-  density;
+  at the edge (``d`` the distance to ``\Gamma``): by default ``d^{-1/2}`` times a series in ``d^{1/2}``, the edge
+  expansion of a first-kind solution; any other known profile ``\psi(d/\ell)`` passed as an `EdgeWeight`
+  ([An edge profile](@ref)); or none, for a smooth density;
 - **corrects the quadrature** near singular targets: on a panel, on its side, on ``\Gamma``, or just off it;
 - **sums the rest fast** with FMM or Ewald + NUFFT;
 - **builds kernels from Fourier symbols** as a standard kernel plus a tabulated smooth remainder.

@@ -38,18 +38,20 @@ The area nodes are `ad.x`, with weights `ad.w`. On ``\Gamma`` they are `bd.x`, w
 An evaluator takes an area density in one of two forms:
 
 - **`density = :stored`** (default): the stored values ``\tilde\mu``. On the edge panels
-  ``\mu = \tilde\mu\,(1 + t)^{-1/2}``, with the factor in the weights. This is the form for the unknown of a
-  first-kind equation, which has a ``d^{-1/2}`` edge singularity. Physical values are `μ̃ .* ad.wfac`.
+  ``\mu = \tilde\mu\,(1 + t)^{-1/2}``, with the factor in the weights and ``\tilde\mu`` a polynomial in
+  ``\sqrt{1 + t}``: ``d^{-1/2}`` times a series in ``d^{1/2}``, the edge expansion of the unknown of a first-kind
+  equation. Physical values are `μ̃ .* ad.wfac` (with an edge profile, below, `point_density(ad, μ̃)`).
 - **`density = :smooth`**: physical values of a density smooth up to ``\Gamma``, integrated on an unweighted copy of
-  the mesh.
+  the mesh (which carries no edge profile).
 
 `smooth_weights(ad)` gives the weights of that unweighted rule for your own integrals:
 ``\int_\Omega f\,dA \approx`` `sum(smooth_weights(ad) .* f)`.
 
 ## An edge profile
 
-The weight ``(1 + t)^{-1/2}`` fits ``d^{-1/2}`` times a smooth function. For any other known edge behaviour (for
-example from a Wiener–Hopf solution), pass the profile ``\psi(d/\ell)`` to the mesh as an `EdgeWeight`:
+The default weight fits ``d^{-1/2}`` times a series in ``d^{1/2}``. For any other known edge behaviour (a
+logarithmic term such as ``d^{1/2}\log d``, another exponent, a profile from a Wiener–Hopf solution), pass the
+profile ``\psi(d/\ell)`` to the mesh as an `EdgeWeight`:
 
 ```julia
 tc = [cos(π * (2j - 1) / 32) for j in 1:16]
@@ -57,6 +59,8 @@ tc = [cos(π * (2j - 1) / 32) for j in 1:16]
 bd, ad, _ = build_mesh(pans, p; tw = with_scale(ψ, ℓ))
 ```
 
-A `ScalarEdgeWeight` multiplies every component of the density and works with any kernel. A `TangentialEdgeWeight`
-multiplies only the tangential component of a vector density. `point_density(ad, μ̃)` gives ``\mu`` at the nodes.
+A `ScalarEdgeWeight` multiplies every component of the density and works with any real kernel; its head exponent
+`β` makes the density bounded (``\beta = 1/2``) or vanishing at ``\Gamma``. A `TangentialEdgeWeight` multiplies
+only the tangential component of a vector density, so it takes tensor kernels only. `point_density(ad, μ̃)` gives
+``\mu`` at the nodes.
 See [Limits](@ref limits-edge-profiles).

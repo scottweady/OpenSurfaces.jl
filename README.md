@@ -1,10 +1,10 @@
 # OpenSurfaces.jl
 
 Singular integrals on flat open surfaces Ω ⊂ R² and on their edges Γ = ∂Ω, to a set tolerance: high-order meshes
-whose edge panels carry the density's edge behaviour (the d^{−1/2} singularity of first-kind equations, any other
-known profile ψ(d/ℓ), or none), local quadrature corrections, fast sums (FMM, Ewald + NUFFT), and evaluators that
-work as linear operators for Krylov solvers. Kernels are passed in: the standard ones of potential theory and Stokes
-flow, any callable, or one built from its Fourier symbol (`SymbolKernel`).
+whose edge panels carry the density's edge behaviour (d^{−1/2} times a series in d^{1/2}, the edge expansion of a
+first-kind solution; any other known profile ψ(d/ℓ); or none), local quadrature corrections, fast sums (FMM,
+Ewald + NUFFT), and evaluators that work as linear operators for Krylov solvers. Kernels are passed in: the standard
+ones of potential theory and Stokes flow, any callable, or one built from its Fourier symbol (`SymbolKernel`).
 
 **Documentation:** https://scottweady.github.io/OpenSurfaces.jl/
 

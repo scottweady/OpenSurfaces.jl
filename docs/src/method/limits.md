@@ -10,14 +10,17 @@
 
 ## [Edge profiles](@id limits-edge-profiles)
 
-The default weight represents ``d^{-1/2}`` times a smooth function; other terms, such as ``d^{1/2}\log d``, converge
-only algebraically. An `EdgeWeight` whose profile carries the term removes it ([Geometry](@ref method-geometry)). The
-profile is the caller's to supply. The costs:
+The default weight represents ``d^{-1/2}`` times a series in ``d^{1/2}`` (the ``d^{k-1/2}`` and ``d^k`` terms of the
+edge expansion on a smooth ``\Gamma``). Other terms, such as ``d^{1/2}\log d`` or another exponent, converge only
+algebraically. An `EdgeWeight` whose profile ``\psi(d/\ell)`` carries the term removes it
+([Geometry](@ref method-geometry)). The profile is the caller's to supply, as a table. With either kind of weight:
 
-- the smooth weights are exact to degree ``p - 1`` only, so the weighted panels get a larger near zone;
-- the corrections need the 2×2 form, without upsampling (`TangentialEdgeWeight`: tensor kernels only);
-- higher-order terms not in the profile remain;
-- `density = :smooth` ignores the profile, and `GradientKernel` is refused.
+- the smooth weights of the weighted panels are exact to degree ``p - 1`` only, so those panels get a larger near zone;
+- the corrections need the 2×2 form: upsampling, `ComplexEvaluator` and `GradientKernel` are refused;
+- a `TangentialEdgeWeight` takes tensor kernels only (a scalar density is refused); a `ScalarEdgeWeight` takes any
+  real kernel;
+- `density = :smooth` integrates on the unweighted copy, which ignores the profile;
+- terms not in the profile remain, at the algebraic rate.
 
 ## Densities
 
