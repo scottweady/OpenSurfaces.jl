@@ -1,4 +1,4 @@
-// OpenSurfaces' code map (configured in the block below; data from docs/codemap.jl): the kernel families on the
+// OpenSurfaces' code map (configured in the block below; data from codemap.jl): the kernel families on the
 // left, then the options, each marked with the kernels it applies to; the directories of src/ on the right (folds
 // down to files, one dot per top-level function); and a link from each setting to the visible rows whose functions
 // it runs beyond the setting it is compared with (an option: its `parent`; a kernel: the base case, which is joined

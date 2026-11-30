@@ -1,4 +1,4 @@
-/* The code map (assets/codemap/codemap.js). One color per group of settings (seven jewel tones), with their
+/* The code map (codemap.js, drawn by index.html). One color per group of settings (seven jewel tones), with their
    dark-theme steps. */
 .codemap {
   --cm-g0: #4f46e5; --cm-g1: #e11d48; --cm-g2: #0d9488; --cm-g3: #d97706;

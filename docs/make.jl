@@ -2,7 +2,7 @@
 #   julia --project=docs -e 'using Pkg; Pkg.instantiate()'     (once; OpenSurfaces is taken by path, docs/Project.toml)
 #   julia --project=docs docs/make.jl
 # The site is written to docs/build/ (open docs/build/index.html). Figures: docs/figures/ (make_data.jl writes the
-# data, plot_figures.py draws them); the code map: docs/codemap.jl. On GitHub, .github/workflows/Documentation.yml builds
+# data, plot_figures.py draws them). On GitHub, .github/workflows/Documentation.yml builds
 # it on every push to main and `deploydocs` publishes it to the gh-pages branch (https://scottweady.github.io/OpenSurfaces.jl/).
 using Documenter, OpenSurfaces
 
@@ -13,7 +13,7 @@ makedocs(
     format = Documenter.HTML(
         prettyurls = get(ENV, "CI", "false") == "true",
         mathengine = Documenter.KaTeX(),
-        assets = ["assets/themed.css", "assets/sectionlinks.js", "assets/codemap/codemap.css", "assets/codemap/codemap.js"],
+        assets = ["assets/themed.css", "assets/sectionlinks.js"],
         collapselevel = 1,
         edit_link = nothing,
         repolink = "https://github.com/scottweady/OpenSurfaces.jl",
@@ -41,7 +41,7 @@ makedocs(
         ],
         "Examples" => "examples.md",
         "API reference" => "api.md",
-        "Code map" => "codemap.md",
+        "Code layout" => "layout.md",
     ],
     checkdocs = :exports,    # every exported name has a docstring in the API reference
     remotes = nothing,       # no source links

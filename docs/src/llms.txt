@@ -1,6 +1,6 @@
 # OpenSurfaces.jl
 
-> Julia package for singular integrals on flat open surfaces Ω ⊂ R² (the plane z = 0, with holes and several components) and on their edges Γ = ∂Ω: adaptive high-order boundary panels from a parametrization, area meshes of quadrilateral panels with an edge layer whose quadrature weights carry the d^{-1/2} edge singularity of first-kind densities (optionally a tangential profile ψ(d/ℓ) on the tangential component of a vector density), local quadrature corrections for singular and near-singular targets (area and line sources), fast sums (FMM2D, FMM3D, Ewald + NUFFT, smooth convolution), kernels from Fourier symbols (a standard base kernel plus a remainder tabulated by Hankel transforms), and evaluators built from them. It knows no physical model: kernels are passed in.
+> Julia package for singular integrals on flat open surfaces Ω ⊂ R² (the plane z = 0, with holes and several components) and on their edges Γ = ∂Ω: adaptive high-order boundary panels from a parametrization, area meshes of quadrilateral panels with an edge layer whose quadrature weights carry the density's edge behaviour (the d^{-1/2} singularity of first-kind densities by default; any other known profile ψ(d/ℓ) as an `EdgeWeight`, scalar on every component or tangential on the tangential component of a vector density; or none for a smooth density, `density = :smooth`), local quadrature corrections for singular and near-singular targets (area and line sources), fast sums (FMM2D, FMM3D, Ewald + NUFFT, smooth convolution), kernels from Fourier symbols (a standard base kernel plus a remainder tabulated by Hankel transforms), and evaluators built from them. It knows no physical model: kernels are passed in.
 
 Source: not registered; `Pkg.add(url = "https://github.com/scottweady/OpenSurfaces.jl")`, Julia ≥ 1.12. Start Julia with threads.
 
@@ -14,4 +14,4 @@ User API: geometry `discretize_curve(γ, p; tol)` (γ 2π-periodic counterclockw
 - Validation: area and boundary quadrature, fast sums and symbol tables against exact solutions or direct sums, one figure each; how to rerun the checks
 - Examples: scripts that evaluate or solve against exact solutions
 - API reference: every exported name
-- Code map: which functions each feature runs, and the layout of src/
+- Code layout: the files of src/, test/, examples/ and docs/

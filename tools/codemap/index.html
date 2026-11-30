@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSurfaces code map</title>
+<link rel="stylesheet" href="codemap.css">
+<script>
+  // codemap.css takes its dark colours from the Documenter dark-theme class; follow the system setting here
+  if (window.matchMedia("(prefers-color-scheme: dark)").matches)
+    document.documentElement.classList.add("theme--documenter-dark");
+</script>
+<style>
+  :root { --bg: #ffffff; --fg: #222222; }
+  html.theme--documenter-dark { --bg: #1f2424; --fg: #e0e0e0; }
+  body { background: var(--bg); color: var(--fg); margin: 0 auto; padding: 1.5rem 16px 3rem; max-width: 56rem;
+         font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  h1 { font-size: 1.6rem; margin: 0 0 0.6em; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; }
+  .codemap code.cm-chip { background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 3px; }
+  p { margin: 0 0 0.8em; }
+</style>
+</head>
+<body>
+<h1>Code map</h1>
+<p>Which functions of <code>src/</code> each feature runs. On the left are the kernels <code>Evaluator</code> sums and
+the options that apply to them (S: Stokeslet3D, L: Laplace3D, 2: Laplace2D, B: BiharmonicGradient2D,
+M: ModHelmholtz2D, C: a function, Γ: line sources). Each setting is a small run under line coverage, changed from the
+base case (<code>Evaluator(Stokeslet3D(), ad)</code> on the unit disc at p = 8) in one setting only. On the right is
+<code>src/</code> by directory, one dot per function. Links join a setting to the functions it runs beyond those of
+the setting it is compared with (the underlined mark). Hover for details; click a directory to open it.</p>
+
+<div class="codemap" data-var="CODEMAP"></div>
+
+<p>The map shows only what these runs reach and may lag the code (the date and commit are under it). Regenerate it
+from the package root with <code>julia --project=. tools/codemap/codemap.jl</code> (a few minutes), then reload this
+page.</p>
+
+<script src="codemap_data.js"></script>
+<script src="codemap.js"></script>
+</body>
+</html>
