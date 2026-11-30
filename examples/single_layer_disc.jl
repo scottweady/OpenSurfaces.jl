@@ -5,7 +5,7 @@
 using OpenSurfaces, LinearAlgebra, Printf
 using SpecialFunctions: ellipe
 
-# the unit disc: boundary panels to tol 1e-10, then the area mesh (weighted edge layer + graded layers + interior)
+# the unit disc: boundary panels to tol 1e-10, then the area mesh (edge layer + interior)
 pans = discretize_curve(θ -> Vec2(cos(θ), sin(θ)), 10; tol=1e-10)
 bd, ad, _ = build_mesh(pans, 10)
 r = norm.(ad.x)

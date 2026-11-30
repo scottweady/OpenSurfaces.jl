@@ -2,12 +2,12 @@
 # μ = 1 below it, moving with velocity U = e_x. Solve S[f] = U for the traction f with the half-space Stokeslet
 # `Stokeslet3D()`, G = (1/(4πμ))(I/ρ + r rᵀ/ρ³) (the full-space Stokeslet at viscosity μ/2). Exact:
 # f = (8/(3π√(1 − r²))) e_x and the drag F = ∫ f dA = (16/3) μ a U, i.e. (32/3) μ_f a U for a disc moving edgewise
-# in an unbounded fluid of viscosity μ_f = μ/2. One edge layer, as for the charged disc (examples/charged_disc.jl).
+# in an unbounded fluid of viscosity μ_f = μ/2.
 #   julia -t 8 --project=. examples/rigid_disc.jl          (from the package root)
 using OpenSurfaces, LinearAlgebra, Printf
 
 for p in (8, 10, 12)
-    _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p; edge_layers=1)
+    _, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
     N = length(ad)
     E = Evaluator(Stokeslet3D(), ad; fast=:direct, tol=1e-8)        # stored density, a 2N × 2N operator
     f̃ = deinterleave(evaluator_matrix(E) \ interleave(fill(Vec2(1, 0), N)))

@@ -9,7 +9,7 @@ User API: geometry `discretize_curve(γ, p; tol)` (γ 2π-periodic counterclockw
 ## Docs
 
 - Home: what it does, one call, what it offers
-- Getting started: installation, a mesh (holes, several drops), nodes and the two density forms, an evaluator, the evaluator as an operator (GMRES, block-Jacobi), line sources, kernels of your own (tabulated log-singular kernels), complex kernels, kernels from symbols, gradients of radial kernels (principal values, several densities per Ewald pass), panel sides as line sources
+- Getting started (start/: install, meshes, evaluators, kernels): installation, a mesh (holes, several drops), nodes and the two density forms, an evaluator, the evaluator as an operator (GMRES, block-Jacobi), line sources, kernels of your own (tabulated log-singular kernels), complex kernels, kernels from symbols, gradients of radial kernels (principal values, several densities per Ewald pass), panel sides as line sources
 - Method: geometry (boundary panels, the edge layer and its weight, the tangential weight, the interior); quadrature (polar rules on a panel, adaptive near it, log product rules on Γ, the traction, principal values of gradient kernels); fast sums (FMM normalizations, Ewald + NUFFT, smooth convolution); kernels from Fourier symbols (Hankel tables, conditions on base and remainder); limits
 - Examples: scripts that evaluate or solve against exact solutions
 - API reference: every exported name

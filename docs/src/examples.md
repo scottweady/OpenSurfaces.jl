@@ -1,85 +1,125 @@
 # Examples
 
-The scripts in `examples/` evaluate or solve a problem with an exact solution and print their errors. They need
-only OpenSurfaces; run one from the package root:
+Each script in `examples/` solves or evaluates a problem with an exact solution and prints its errors:
 
 ```
 julia -t 8 --project examples/charged_disc.jl
 ```
 
+The snippets below are the core of each script; the numbers are its output.
+
 ![Solved edge-singular densities, their errors, convergence in p, and a kernel table](assets/examples-light.png)
 ![Solved edge-singular densities, their errors, convergence in p, and a kernel table](assets/examples-dark.png)
 
-*(a)* The densities solved at p = 10 (5500 nodes, one edge layer) along a radius, against the exact edge-singular
-densities (dashed): the charged disc, ``\sigma = 4/(\pi\sqrt{1 - r^2})``, and the rigid disc's traction,
-``f_x = 8/(3\pi\sqrt{1 - r^2})``. *(b)* The relative error at every node against the distance to the edge: below
-2e-10 (``\sigma``) and 1.3e-9 (``f``) within 0.05 of the edge, where the densities are singular; the largest errors,
-2.0e-6 and 3.0e-6, are in the interior. *(c)* Convergence in p: the largest density error falls from 1.7e-5 / 2.1e-5
-at p = 8 to 2.1e-7 / 3.0e-7 at p = 12 (charged / rigid), and the relative error of the total charge ``Q = 8`` and of
-the drag ``F = 16/3`` from 1.2e-10 / 1.1e-10 to 6.3e-13 / 6.2e-13. *(d)* The table error of the screened kernel's
-remainder ``\ell(\rho) = (e^{-\kappa\rho} - 1)/(4\pi\rho)``, ``\kappa = 4``, relative to ``|\ell(0)|``: 1.8e-5 at
-``\rho = 0``, 8.9e-8 for ``\rho \ge 0.1``, 4.6e-10 for ``\rho \ge 1``.
+*(a)* The charged-disc and rigid-disc densities at p = 10 against the exact ones (dashed). *(b)* Relative error at
+every node against the distance to the edge. *(c)* Convergence in p of the densities, the total charge and the drag.
+*(d)* The table error of the screened kernel's remainder.
 
-## First-kind equations on the disc
+## First-kind solves
 
-**`charged_disc.jl`**: a conducting disc at potential 1, the first-kind equation
-``\int_\Omega \sigma(y)/(4\pi|x - y|)\,dA_y = 1`` on the unit disc, solved densely (`evaluator_matrix` of an
-`Evaluator` of `LaplaceKernel3D` with the stored, edge-weighted density, and `\`). Exact:
-``\sigma = 4/(\pi\sqrt{1 - r^2})`` and the capacitance ``Q = 8``. At p = 8, 10, 12 (3584 to 7920 nodes) the density
-is within 1.7e-5, 2.0e-6, 2.1e-7 and the charge within 9.3e-10, 4.2e-11, 5.0e-12.
+### The charged disc
 
-**`rigid_disc.jl`**: a disc translating with velocity ``e_x`` in the free surface of a fluid half-space of viscosity
-1, the same solve with `Stokeslet3D()`. Exact: the traction ``f = 8/(3\pi\sqrt{1 - r^2})\,e_x`` and the drag
-``F = 16/3`` (``32\mu_f a U/3`` for a disc moving edgewise in an unbounded fluid of viscosity ``\mu_f = 1/2``).
-The traction is within 2.1e-5, 3.0e-6, 3.0e-7 and the drag within 6.1e-10, 2.8e-11, 3.3e-12 at p = 8, 10, 12.
+`charged_disc.jl`: a conducting disc at potential 1, ``\int_\Omega \sigma(y)/(4\pi|x - y|)\,dA_y = 1``. Exact:
+``\sigma = 4/(\pi\sqrt{1 - r^2})`` and capacitance ``Q = 8``.
 
-## Pointwise errors
+```julia
+_, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
+E = Evaluator(LaplaceKernel3D(), ad; fast=:direct, tol=1e-8)     # stored (edge-weighted) density
+σ̃ = evaluator_matrix(E) \ ones(length(ad))                      # dense first-kind solve
+σ = σ̃ .* ad.wfac                                                 # physical density
+Q = sum(ad.w .* σ̃)                                               # total charge
+```
+
+The density is within 4.8e-5, 6.8e-6 and 9.6e-7 at p = 8, 10, 12, and the charge within 1.9e-8, 8.5e-10 and 5.5e-11.
+
+### The rigid disc
+
+`rigid_disc.jl`: a disc translating with velocity ``e_x`` in the free surface of a fluid half-space. Exact:
+``f = 8/(3\pi\sqrt{1 - r^2})\,e_x`` and drag ``16/3``.
+
+```julia
+E = Evaluator(Stokeslet3D(), ad; fast=:direct, tol=1e-8)        # a 2N × 2N operator
+f̃ = deinterleave(evaluator_matrix(E) \ interleave(fill(Vec2(1, 0), N)))
+F = sum(ad.w .* f̃)                                              # drag
+```
+
+The traction is within 5.4e-5, 7.4e-6 and 1.1e-6 at p = 8, 10, 12, and the drag within 1.2e-8, 5.7e-10 and 3.6e-11.
+
+## Potentials
+
+### Pointwise errors on an ellipse
 
 ![Pointwise errors of the single layer on an ellipse: a map, against the distance to the edge, and against tol](assets/pointwise-light.png)
 ![Pointwise errors of the single layer on an ellipse: a map, against the distance to the edge, and against tol](assets/pointwise-dark.png)
 
-**`ellipse_single_layer.jl`**: the 3D Laplace single layer on the ellipse with semi-axes ``a = 2``, ``b = 1`` of the
-density ``\sigma = 1/\sqrt{1 - x^2/a^2 - y^2/b^2}``, the charge density of a conducting elliptic disc, whose
-potential is the constant ``V = b\,K(e)/2`` on all of ``\Omega`` (``K`` the complete elliptic integral of the first
-kind, ``e^2 = 1 - b^2/a^2``). It is evaluated with one `Evaluator` (one fast sum) at three target sets: the area
-nodes, the nodes of ``\Gamma``, and 160 points of ``\Omega`` off the mesh, down to ``10^{-6}`` from the edge; every
-target has its own error ``|u - V|/V``.
+`ellipse_single_layer.jl`: the single layer of the charge density of a conducting elliptic disc (``a = 2``,
+``b = 1``), whose potential is the constant ``V = b\,K(e)/2``. One evaluator covers three target sets in one fast
+sum: the area nodes, ``\Gamma``, and 160 points down to 1e-6 from the edge.
 
-*(a)* The error on a 321 × 161 grid of points of ``\Omega`` at p = 10 and tol = 1e-10, far below the floor set by p,
-with the panels drawn (the largest error within three grid cells: the signed error changes sign inside the panels).
-It is set panel by panel, because the corrections integrate the density's interpolant on the panels around each
-target: about 1e-8 on the large interior panels next to the edge layer, which resolve the steep part of
-``\sigma = 1/\omega`` least well, and about 1e-11 on the central panels. *(b)* The largest error against the distance to the edge, ``1 - \rho_e``
-(``\rho_e = \sqrt{x^2/a^2 + y^2/b^2}``), at p = 10: at tol 1e-4 and 1e-6 it is about 1e-8 everywhere; from tol 1e-8
-it falls to about 1e-10 near the edge and stops at 1.4e-8 in the band, the same at 1e-10. *(c)* The largest error
-against tol for p = 8, 10, 12. The error is far below tol (at tol 1e-4, 9e-7 at p = 8 and 2.5e-8 at p = 10, 12) until
-it reaches a floor set by p, the resolution of the density on the panels: 1.8e-7, 1.4e-8 and 1.1e-9 at the area
-nodes, 8.6e-9, 2.5e-10 and 7.6e-12 on ``\Gamma``. Below the floor, tol buys nothing and p does. Only at tol 1e-3 is
-the error (1.2e-5 to 3.1e-5) within a factor 100 of tol.
+```julia
+σ̃ = 1 ./ ω.(ad.x) ./ ad.wfac                       # stored density, smooth up to Γ
+E = Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd, tol)
+uA, uΓ, uP = E(σ̃)
+```
 
-## Potentials
+The error drops with tol until it reaches a floor set by p, the resolution of the density on the panels: about
+3e-6, 3e-7 and 4e-8 at p = 8, 10, 12 (1e-7 to 1e-9 on ``\Gamma``). Below that floor only a higher p helps. *(a)* The error map at p = 10: set panel by panel, largest on the interior panels next to the
+edge layer. *(b)* Error against the distance to the edge. *(c)* Error against tol.
 
-**`single_layer_disc.jl`**: `SingleLayer3D` of the unit density on the unit disc against
-``S_\Omega[1] = E(r^2)/\pi``, at the area nodes and on ``\Gamma`` (where it is ``1/\pi``): 1.2e-8 and 3.6e-9 at the
-default tol, 6.6e-12 and 2.3e-12 at tol 1e-8.
+### The single layer on the disc
 
-**`stokes2d_curve.jl`**: the 2D Stokes single layer on a curve, with `slp2d_velocity_matrix`,
-`traction_self_matrix`, and an `Evaluator` of line sources. On a five-armed star (1020 nodes), ``S[n] = 0`` on
-``\Gamma`` (2.1e-13) and at 440 targets inside down to 1e-6 from it (6.8e-13), and the interior traction of ``S[n]``
-is ``n`` (6.1e-15); on circles of radius ``a``, a constant density gives ``a(1/4 - \tfrac12\log a)`` on ``\Gamma`` and
-inside (to 5e-15).
+`single_layer_disc.jl`: `SingleLayer3D` of a unit density on the unit disc against ``E(r^2)/\pi``, at the area nodes
+and on ``\Gamma`` (where it is ``1/\pi``).
 
-## Kernels from symbols
+```julia
+S = SingleLayer3D(ad; tol)
+u = single_layer(S, ones(length(ad)))
+EΓ = Evaluator(LaplaceKernel3D(), ad; density=:smooth, targets=bd.x, tol)
+```
 
-**`screened_kernel.jl`**: the screened kernel ``e^{-\kappa\rho}/(4\pi\rho)``, ``\kappa = 4``, from its symbol
-``1/(2\sqrt{k^2 + \kappa^2})`` on the base `LaplaceKernel3D()`. Its remainder decays only algebraically in ``k``, so
-the constructor warns (see [Kernels from Fourier symbols](@ref method-symbols)). The table is within 1.8e-5 of
-``|\ell(0)|`` (9.4e-8 for ``\rho \ge 0.1``), and ``S_\kappa[1]`` on the unit disc, against a polar-ray reference, within
-6.5e-9 at tol 1e-6 and 1.8e-9 at tol 1e-8.
+The error is 7.8e-9 at the area nodes and 3.2e-10 on ``\Gamma`` at the default tol, and 6e-12 at tol 1e-8.
 
-## Geometry
+### The 2D Stokes single layer
 
-**`holes_and_drops.jl`**: two drops, an ellipse with two holes and a disc, discretized together
-(`discretize_curves`) and meshed (`build_mesh` on `[[outer, hole₁, hole₂], [drop₂]]`): 64 boundary panels, 341 area
-panels, 34,100 nodes; `mesh_quality`; the area of the panels against the exact area (4.8e-14) and the second moment
-of the disc against ``\pi R^4/2`` (4.2e-16).
+`stokes2d_curve.jl`: the 2D Stokes single layer on a five-armed star, where ``S[n] = 0`` on ``\Gamma`` and inside and
+the interior traction of ``S[n]`` is ``n``; and on circles, where a constant density gives a known constant.
+
+```julia
+bd = BoundaryDisc(discretize_curve(θ -> (1 + 0.3cos(5θ)) * Vec2(cos(θ), sin(θ)), p; tol), p)
+A = slp2d_velocity_matrix(bd; tol)                  # S on Γ
+T = traction_self_matrix(bd)                        # its interior traction on Γ
+uX = Evaluator(OpenSurfaces.StokesKernel(1.0, Inf), bd; targets=X, tol)(bd.n)   # S[n] inside
+```
+
+On the star (1020 nodes), ``S[n]`` is within 2.1e-13 on ``\Gamma`` and 6.8e-13 inside, and its traction within
+6e-15 of ``n``. On the circles the error is about 5e-15.
+
+## Kernels and geometry
+
+### A kernel from its symbol
+
+`screened_kernel.jl`: ``e^{-\kappa\rho}/(4\pi\rho)`` from its symbol ``1/(2\sqrt{k^2 + \kappa^2})`` on the base
+`LaplaceKernel3D()`.
+
+```julia
+Δ(k) = (s = sqrt(k^2 + κ^2); -κ^2 / (2k * s * (k + s)))         # the remainder, written stably
+K = SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=LaplaceKernel3D(), scale=1/κ, outputs=(:value,), remainder=Δ)
+u = single_layer(SingleLayer3D(ad; tol, remainder=K), ones(length(ad)))
+```
+
+The remainder decays algebraically, so the constructor warns. The table is within 1.8e-5 of ``|\ell(0)|`` at
+``\rho = 0`` and 9.4e-8 for ``\rho \ge 0.1``. ``S_\kappa[1]`` on the disc is within 6.4e-9 of a polar-ray reference
+at tol 1e-6.
+
+### Holes and several drops
+
+`holes_and_drops.jl`: an ellipse with two holes plus a disc, discretized together and meshed.
+
+```julia
+outer, hole1, hole2 = discretize_curves([θ -> Vec2(a * cos(θ), b * sin(θ)), circ(h1, r1), circ(h2, r2)], p)
+drop2 = discretize_curve(circ(c2, R), p)
+bd, ad, _ = build_mesh([[outer, reverse_curve(hole1), reverse_curve(hole2)], [drop2]], p)
+q = mesh_quality(ad)
+```
+
+21,800 nodes on 218 panels. The total area is exact to 3.8e-14 and the second moment of the disc to 1e-15.

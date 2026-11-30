@@ -21,7 +21,12 @@ makedocs(
     ),
     pages = [
         "Home" => "index.md",
-        "Getting started" => "getting_started.md",
+        "Getting started" => [
+            "start/install.md",
+            "start/meshes.md",
+            "start/evaluators.md",
+            "start/kernels.md",
+        ],
         "Method" => [
             "Overview" => "method/index.md",
             "method/geometry.md",

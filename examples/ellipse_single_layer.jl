@@ -4,7 +4,7 @@
 # parameter e² = 1 − b²/a²; total charge 2πab, capacitance 4πa/K(e)). The potential is evaluated at the area nodes,
 # at the nodes of Γ, and at points in Ω off the mesh, for orders p and tolerances tol; the error at every target is
 # |u − V|/V. The tolerance sets the quadrature error, and p the resolution of the density on the panels: once tol is
-# below that floor, only p reduces the error. One edge layer, as for the solves (examples/charged_disc.jl).
+# below that floor, only p reduces the error.
 #   julia -t 8 --project=. examples/ellipse_single_layer.jl          (from the package root)
 using OpenSurfaces, LinearAlgebra, Printf
 using OpenSurfaces: SpecialFunctions
@@ -16,7 +16,7 @@ pts = [Vec2(a * r * cos(t), b * r * sin(t)) for r in (0.3, 0.9, 0.99, 1 - 1e-6) 
 
 @printf("V = b K(e)/2 = %.15f; max relative error at the area nodes, the nodes of Γ, and %d points:\n", V, length(pts))
 for p in (8, 10, 12)
-    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(a * cos(θ), b * sin(θ)), p), p; edge_layers=1)
+    bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(a * cos(θ), b * sin(θ)), p), p)
     σ̃ = 1 ./ ω.(ad.x) ./ ad.wfac                     # the stored density: σ̃ = σ/wfac is smooth up to Γ
     for tol in (1e-4, 1e-6, 1e-8, 1e-10)
         E = Evaluator(LaplaceKernel3D(), ad; targets=(:area, :boundary, pts), bd, tol)   # one fast sum, three sets
