@@ -11,9 +11,30 @@ html.theme--catppuccin-macchiato img[src$="-dark.png"],
 html.theme--catppuccin-mocha img[src$="-dark.png"] { display: inline; }
 
 /* Wide figures use the whole column (!important: the theme sheets set img max-width with a theme-class selector) */
-img[src*="gallery-"], img[src*="convergence-"], img[src*="examples-"], img[src*="pointwise-"] { max-width: 100% !important; width: 100%; }
+img[src*="gallery-"], img[src*="examples-"], img[src*="pointwise-"] { max-width: 100% !important; width: 100%; }
 
 /* Center the main column in the space beside the fixed sidebar (20rem; column 52rem) on wide screens */
 @media screen and (min-width: 1056px) {
   #documenter .docs-main { margin-left: max(20rem, calc(20rem + (100% - 72rem) / 2)) !important; }
 }
+
+/* Section headings that stand out when scrolling: h2 with a rule above and room around it, h3 a little larger */
+#documenter .content h2 {
+  margin-top: 2.8rem; padding-top: 0.9rem;
+  border-top: 2px solid rgba(127, 127, 127, 0.35);
+  font-size: 1.55em;
+}
+#documenter .content h1 + h2, #documenter .content h1 + p + h2 { border-top: none; margin-top: 1.5rem; padding-top: 0; }
+#documenter .content h3 { margin-top: 2rem; font-size: 1.2em; }
+
+/* Validation figures: one axes each, centred at a readable size */
+img[src*="validation-"] { display: block; margin: 0.5rem auto 1rem; max-width: min(100%, 34rem) !important; }
+html.theme--documenter-dark img[src*="validation-"][src$="-light.png"],
+html.theme--catppuccin-frappe img[src*="validation-"][src$="-light.png"],
+html.theme--catppuccin-macchiato img[src*="validation-"][src$="-light.png"],
+html.theme--catppuccin-mocha img[src*="validation-"][src$="-light.png"] { display: none; }
+img[src*="validation-"][src$="-dark.png"] { display: none; }
+html.theme--documenter-dark img[src*="validation-"][src$="-dark.png"],
+html.theme--catppuccin-frappe img[src*="validation-"][src$="-dark.png"],
+html.theme--catppuccin-macchiato img[src*="validation-"][src$="-dark.png"],
+html.theme--catppuccin-mocha img[src*="validation-"][src$="-dark.png"] { display: block; }
