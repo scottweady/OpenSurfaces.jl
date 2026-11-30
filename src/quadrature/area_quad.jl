@@ -185,6 +185,10 @@ mutable struct _AQWork{V}
     lpre::Vector{Float64}        # polar lines: prefix/suffix products of `_lag_cols!` (grown as needed)
     twon::Bool                   # current panel carries the edge weight (edge_weight.jl)
     tw::EdgeWeight
+    # principal value (area_pv.jl): while `pv`, the polar lines also accumulate in pvS the rule's sum of the kernel
+    # with the unweighted measure, Σ K J w √(1 + t) on weighted panels (Σ K J w on plain ones)
+    pv::Bool
+    pvS::V
 end
 const _NO_TW = TangentialEdgeWeight(1.0, 1.0, [0.0, 1.0], zeros(2, 1); c1=0, c2=0, cinf=1, αinf=0)
 
@@ -194,7 +198,7 @@ function _AQWork{V}(p::Int, qmax::Int) where {V}
                Float64[], Float64[], Float64[], NTuple{2,Float64}[], ComplexF64[], NTuple{5,Float64}[],
                zeros(p, qmax), zeros(V, qmax), zeros(V, p * qmax), zeros(qmax * p),
                V[], Float64[], Vector{NTuple{4,Vec2}}(undef, qmax), zeros(qmax), 0,
-               Vec2[], Vec2[], Vec2[], Vec2[], Vec2[], Float64[], 0, Float64[], false, _NO_TW)
+               Vec2[], Vec2[], Vec2[], Vec2[], Vec2[], Float64[], 0, Float64[], false, _NO_TW, false, zero(V))
 end
 
 # A kernel value times the weight c, as the accumulated type V: the 2×2 form's column-major entries (the kernel

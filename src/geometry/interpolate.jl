@@ -45,3 +45,33 @@ function interpolate_nodal(ad0::AreaDisc, v0::AbstractVector{T}, pts::AbstractVe
     end
     out
 end
+
+"""
+    panel_gradients(ad) -> (Dx, Dy)
+
+Per-panel derivative matrices of the nodal interpolant: sparse N × N, blocks of p² × p², so that `Dx * v` and
+`Dy * v` are ∂ₓ and ∂ᵧ of the tensor interpolant of the nodal values `v` on each panel, at its nodes (no edge-weight
+conversion; the t-derivative is that of the panel's own t-rule, `trule(ad, k)`). Exact for values of a polynomial
+of degree < p in the panel parameters (the coordinates themselves: `Dx * x = 1`).
+"""
+function panel_gradients(ad::AreaDisc)
+    p = ad.p; p2 = p^2; Ds = diff_matrix(ad.rs)
+    Is = Int[]; Js = Int[]; Vx = Float64[]; Vy = Float64[]
+    Ip = Matrix(1.0I, p, p); Ms = kron(Ip, Ds)
+    for (k, P) in enumerate(ad.panels)
+        Mt = kron(diff_matrix(trule(ad, k)), Ip)                # node i + (j − 1)p, s fastest
+        off = (k - 1) * p2
+        for a in 1:p2
+            st = ad.st[off+a]
+            _, xs, xt, _ = panel_map(P, st[1], st[2])
+            G = inv([xs[1] xs[2]; xt[1] xt[2]])               # ∇v = G (v_s, v_t)
+            for b in 1:p2
+                (Ms[a, b] == 0 && Mt[a, b] == 0) && continue
+                push!(Is, off + a); push!(Js, off + b)
+                push!(Vx, G[1, 1] * Ms[a, b] + G[1, 2] * Mt[a, b]); push!(Vy, G[2, 1] * Ms[a, b] + G[2, 2] * Mt[a, b])
+            end
+        end
+    end
+    N = length(ad.x)
+    sparse(Is, Js, Vx, N, N), sparse(Is, Js, Vy, N, N)
+end

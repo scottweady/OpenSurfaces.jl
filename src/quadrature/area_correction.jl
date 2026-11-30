@@ -19,6 +19,13 @@ function _local_weights!(wk::_AQWork{V}, ad::AreaDisc, k::Int, kern::F, it::Int,
     wk.twon && (wk.tw = ad.tw)
     if on === nothing
         _boxes!(wk, P, ad.rs, rt, kern, it, x0, opts)
+    elseif _is_pv(kern)              # a Calderón–Zygmund kernel: principal value (area_pv.jl)
+        s0 = Float64(on[1]); t0 = Float64(on[2])
+        _pv_check(P, s0, t0)
+        wk.pv = true; wk.pvS = zero(V)
+        _polar!(wk, P, ad.rs, rt, kern, it, x0, s0, t0, opts)
+        wk.pv = false
+        _pv_fix!(wk, P, ad.rs, rt, kern, x0, s0, t0, opts)
     else
         _polar!(wk, P, ad.rs, rt, kern, it, x0, Float64(on[1]), Float64(on[2]), opts)
     end
@@ -184,6 +191,11 @@ function area_correction(ad::AreaDisc, K; targets=nothing, target_info=nothing, 
     kern = _wrap_kernel(K)
     ad.tw === nothing || (ncomp === nothing && upsampling === nothing) ||
         throw(ArgumentError("area_correction: an edge weight needs the 2×2 form without upsampling"))
+    _is_pv(kern) && (ad.tw !== nothing || ncomp !== nothing) &&
+        throw(ArgumentError("area_correction: a GradientKernel (principal value) needs the 2×2 form (no `ncomp`) on " *
+                            "a mesh without a tangential edge weight"))
+    _is_pv(kern) && target_info !== nothing && any(ti -> ti[1] > 0 && ti[2][2] <= -1, target_info) &&
+        throw(ArgumentError("area_correction: a GradientKernel (principal value) takes no targets on Γ"))
     selfmode = targets === nothing
     X = selfmode ? ad.x : collect(Vec2, targets)
     geo = _near_setup(ad, X, qo, selfmode, target_info, keep)

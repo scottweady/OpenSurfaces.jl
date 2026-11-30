@@ -14,6 +14,8 @@ Mat2
 Rule1D
 gl_rule
 gj_rule
+SqrtRule1D
+weighted_rule
 lagrange_row
 lagrange_row!
 interp_matrix
@@ -23,6 +25,9 @@ legendre_eval
 legendre_coefs
 legendre_deriv_coefs
 segment_coefs
+points2xN
+points3xN
+vec2s
 ```
 
 ### Boundary curves
@@ -51,7 +56,24 @@ panel_diameter
 panel_center
 panel_interp_matrix
 interpolate_nodal
+panel_gradients
 smooth_weights
+unweighted_copy
+to_unweighted
+```
+
+### Edge weights
+
+```@docs
+EdgeWeight
+edge_psi
+with_scale
+edge_sqrt
+edge_frame
+tangential_tweights
+source_weight
+source_strengths
+point_density
 ```
 
 ### Discretizations, drops and curves
@@ -72,6 +94,13 @@ curve_panels
 curve_nodes
 drop_curves
 cyclic_maps
+```
+
+### Panel sides
+
+```@docs
+PanelSides
+panel_sides
 ```
 
 ## Kernels
@@ -111,6 +140,7 @@ kernel_integral
 table_range
 RadialTable
 cached_kernel
+one_minus_j0_over_z2
 ```
 
 ### Log-singular radial kernels
@@ -119,6 +149,13 @@ cached_kernel
 LogSplitKernel
 log_split
 kernel_value
+kernel_derivative
+```
+
+### Gradients of radial kernels
+
+```@docs
+GradientKernel
 ```
 
 ## Fast sums
@@ -140,6 +177,8 @@ ewald_spread
 ewald_velocity
 ewald_traction
 ewald_velocity3d_boundary
+ewald_velocity_boundary
+SRMat
 SmoothConvolution
 smooth_apply
 ```
@@ -151,6 +190,7 @@ smooth_apply
 ```@docs
 LineQuad
 line_near_lists
+line_near_panels!
 line_panel_weights!
 line_correction
 line_potential_eval
@@ -169,6 +209,7 @@ traction_self_matrix
 ```@docs
 area_correction
 area_local_weights
+OtherDrop
 AreaQuadOpts
 AreaUpsampling
 upsample
@@ -191,4 +232,5 @@ volume_bgrad
 volume_potential
 SingleLayer3D
 single_layer
+torsion_weight
 ```

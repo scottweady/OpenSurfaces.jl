@@ -15,6 +15,7 @@ kernel_shape(::StokesKernel) = (2, 2)
 kernel_shape(::TractionKernel) = (2, 2)
 kernel_shape(::LaplaceGradient2D) = (2, 1)
 kernel_shape(::BiharmonicGradient2D) = (2, 1)
+kernel_shape(::GradientKernel) = (2, 1)
 kernel_shape(K::SymbolKernel) = K.tensor ? (2, 2) : (1, 1)
 kernel_shape(K) = (1, 1)                 # scalar kernels, in slot [1, 1]
 

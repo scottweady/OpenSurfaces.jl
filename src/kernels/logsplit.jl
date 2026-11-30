@@ -86,6 +86,24 @@ end
 end
 @inline (K::LogSplitKernel)(r::Vec2) = kernel_value(K, norm(r))
 
+# a panel's polynomial and its t-derivative at t
+@inline function _horner_d(c::Matrix, col, t)
+    v = c[end, col]; d = zero(v)
+    @inbounds for j in size(c, 1)-1:-1:1
+        d = d * t + v
+        v = v * t + c[j, col]
+    end
+    v, d
+end
+
+"""    kernel_derivative(K::LogSplitKernel, ρ) -> K′(ρ) = A′ log ρ + A/ρ + B′   (ρ > 0; the derivative of the tables)"""
+@inline function kernel_derivative(K::LogSplitKernel, ρ)
+    i, t = _logsplit_panel(K, ρ); s = 2 / K.h            # dt/dρ
+    i >= K.nsplit && return _horner_d(K.cK, i + 1, t)[2] * s
+    a, da = _horner_d(K.cA, i + 1, t); _, db = _horner_d(K.cB, i + 1, t)
+    da * s * log(ρ) + a / ρ + db * s
+end
+
 Base.real(K::LogSplitKernel{Float64}) = K
 Base.real(K::LogSplitKernel{ComplexF64}) =
     LogSplitKernel{Float64}(K.ρmax, K.h, K.npan, K.deg, K.nsplit, real.(K.cA), real.(K.cB), real.(K.cK), K.err)

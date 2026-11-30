@@ -47,6 +47,17 @@ and ``t``, up to ``3(p - 1)`` along a radial line on a weighted panel), so the b
 Gauss–Legendre in ``\sigma = \sqrt{(1+t)/2}`` (with an edge profile or the ``\sigma`` basis), Gauss–Jacobi in ``t``
 otherwise.
 
+**Principal values.** For a `GradientKernel`, ``\nabla_x K = O(1/\rho^2)``, the potential at a target inside a
+panel is a principal value. The polar rule integrates ``K\,(\ell_m - \ell_m(x_0))``, which is ``O(1/\rho)``, and the
+constant part gets the exact principal value from the divergence theorem,
+
+```math
+\mathrm{PV}\!\int_{\text{panel}} \nabla_x K(x_0 - y)\,dA_y = -\int_{\partial\,\text{panel}} K(x_0 - y)\,n\,ds_y,
+```
+
+``n`` the outward normal of the panel, integrated by Gauss–Legendre refined toward the complex singularity of each
+side. Targets on ``\Gamma`` or on a panel side are refused (the potential is not a principal value there).
+
 Targets given as points are located on the panels near them by a Newton solve of ``x(s, t) = x_0``
 (`panel_preimage`); targets on ``\Gamma`` can be declared (`boundary_target_info`). With an `AreaUpsampling` the far
 field uses a finer ``q \times q`` rule on every panel, which shrinks the near zone.

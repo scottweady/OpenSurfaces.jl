@@ -188,6 +188,13 @@ function _sline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::I
         J = xs[1] * xt[2] - xs[2] * xt[1]
         lk[m] = wk.twon ? _kvψ(V, kern(it, r), wk.lw[m] * J, wk.tw, db, u - b, t) : _kv(V, kern(it, r), wk.lw[m] * J)
     end
+    if wk.pv                      # (before `_lag_cols!`, which overwrites wk.lx with σ on a SqrtRule1D)
+        s = zero(V)
+        @inbounds for m in 1:n
+            s += P.weighted ? lk[m] * sqrt(1 + wk.lx[m]) : lk[m]
+        end
+        wk.pvS += s
+    end
     _lag_cols!(lL, rt, wk.lx, n, wk.lpre)
     _contract!(acc, lk, lL, n, p)
     wk.npts += n
@@ -297,6 +304,13 @@ function _tline!(wk::_AQWork{V}, P::Panel, rs::Rule1D, rt::_Rule, kern::F, it::I
         else
             lk[m] = _kv(V, kern(it, r), wk.lw[m] * J)
         end
+    end
+    if wk.pv
+        s = zero(V)
+        @inbounds for m in 1:n
+            s += lk[m]
+        end
+        wk.pvS += P.weighted ? s * sqrt(1 + tfix) : s
     end
     _lag_cols!(lL, rs, wk.lx, n, wk.lpre)
     _contract!(acc, lk, lL, n, p)

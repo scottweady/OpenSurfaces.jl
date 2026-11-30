@@ -77,7 +77,7 @@ the ``d^{k-1/2}`` and the ``d^k`` terms of the edge expansion. With `build_mesh(
 `AreaDisc(…; edge_sqrt = false)`; `edge_sqrt(ad)` tells which, and meshes rebuilt from a mesh keep it) ``\tilde\mu`` is a polynomial in ``t`` instead, with the Gauss–Jacobi rule of weight
 ``(1 + t)^{-1/2}`` (the basis before 2026-11-25). These panels are *weighted*; `ad.wfac` is ``(1 + t)^{-1/2}`` on them and 1 elsewhere.
 
-**The tangential weight.** The tangential component of a vector density can have, besides ``d^{-1/2}``, a
+**Edge profiles.** The tangential component of a vector density can have, besides ``d^{-1/2}``, a
 ``d^{1/2}\log d`` term (the force density of a viscous film driven along its edge), which ``(1 + t)^{-1/2}`` times a
 polynomial represents only algebraically. `build_mesh(…; tw)`, with `tw` a `TangentialEdgeWeight` (a table of a
 profile ``\psi(x)``, ``\psi(0) = 1``, at the scale ``\ell`` set by `with_scale(tw, ℓ)`), puts that term in the weight:
@@ -92,7 +92,24 @@ to ``\Gamma``. The tangential smooth weights (`ad.wt`) integrate ``(1 + t)^{-1/2
 `source_strengths(ad, μ̃)` gives the far-field sources and `point_density(ad, μ̃)` the values of ``\mu`` at the nodes.
 The weight applies to the 2×2 (tensor) form of the corrections only, without upsampling; scalar kernels on such a
 disc are refused, and `density = :smooth` (an unweighted copy of the mesh) does not see it
-([Limits](@ref "The tangential edge weight")).
+([Limits](@ref "Edge profiles")).
+
+A `ScalarEdgeWeight` puts the profile on every component of the density instead (a scalar density, or a vector
+density whose components share their edge behaviour):
+
+```math
+\mu = (1 + t)^{-1/2}\,\psi(d/\ell)\,\tilde\mu,
+\qquad \psi(x) \approx x^{\beta}\,(1 + c_1 x\log x + c_2 x) \quad (x < x_0).
+```
+
+Its head power ``\beta \ge 0`` may cancel the edge weight: with ``\psi = \sqrt{x}\,w(x)``,
+``\mu = \sqrt{h/2\ell}\;w(d/\ell)\,\tilde\mu``, a bounded profile ``w`` times a smooth density (a rigid inclusion in
+a viscous film, for instance). The smooth weights `ad.wt` integrate ``(1 + t)^{-1/2}\psi`` against the Lagrange basis
+for every component, and scalar kernels are accepted.
+
+Both kinds are an `EdgeWeight`: ``\psi`` tabulated on geometric panels ``[x_0 2^{k-1}, x_0 2^k]``,
+``k = 1, \dots, n``, the head series above below ``x_0`` and a power tail ``c_\infty x^{-\alpha_\infty}`` above
+``x_0 2^n``. The table is made at one scale; `with_scale(ψ, ℓ)` gives the same profile at another.
 
 The edge panel over boundary panel ``k`` has `bpanel = k`.
 

@@ -277,14 +277,19 @@ struct EwaldLaplace3D
     nsrc::Int
     ntrg::Int
     selfmode::Bool
-    St::SparseMatrixCSC{Float64,Int}       # short range, by target: column i holds target i's weights (no quadrature weights)
+    St::SparseMatrixCSC{Float64,Int}       # short range, by target: column i holds target i's weights (no quadrature weights);
+                                           # :gradient, its x component
     coinc::Vector{NTuple{2,Int}}           # coincident (target, source) pairs other than i = j in self mode
-    kl0::Float64                           # windowed φ_L(0)/(4π), subtracted at the coincident pairs
+    kl0::Float64                           # windowed φ_L(0)/(4π), subtracted at the coincident pairs (values)
     timings::Dict{Symbol,Float64}
+    out::Symbol                            # :value or :gradient (∇ₓ)
+    nd::Int                                # densities per apply
+    P::NTuple{2,Float64}                   # periods (the gradient's wavenumbers 2πm/P)
+    St2::Union{Nothing,SparseMatrixCSC{Float64,Int}}   # :gradient: the short range's y component
 end
 
 """
-    EwaldLaplace3D(src, trg=nothing; remainder=nothing, tol=DEFAULT_TOL, σ=nothing, nneigh=150)
+    EwaldLaplace3D(src, trg=nothing; remainder=nothing, out=:value, nd=1, tol=DEFAULT_TOL, σ=nothing, nneigh=150)
 
 Plan for u(xᵢ) = Σⱼ qⱼ / (4π|xᵢ − yⱼ|) (`LaplaceKernel3D`) with fixed source points `src` in the plane and targets
 `trg` (`nothing`: targets = sources). Coincident pairs are skipped, as by FMM3D and the direct sum: i = j, explicit
@@ -293,9 +298,15 @@ short-range neighbors per target. Apply with `ewald_apply(E, q)` (q includes the
 
 `remainder`: a scalar `SymbolKernel` K with base `LaplaceKernel3D()`: the plan sums K itself (1/(4πρ) plus its
 remainder R, which may decay algebraically), coincident pairs skipped; R is split by weight (`_split_w`).
+
+`out = :gradient`: the in-plane gradient ∇ₓu (`GradientKernel`; the multiplier times ik, the short range
+differentiated, with R′ from the remainder's `:gradient` output), a `Vec2` per target. `nd`: densities per apply,
+q an nsrc × nd matrix (the result ntrg × nd).
 """
-function EwaldLaplace3D(src::AbstractVector{Vec2}, trg=nothing; remainder=nothing, tol::Real=DEFAULT_TOL, σ=nothing,
-                        nneigh::Real=150, nthreads::Int=Threads.nthreads())
+function EwaldLaplace3D(src::AbstractVector{Vec2}, trg=nothing; remainder=nothing, out::Symbol=:value, nd::Int=1,
+                        tol::Real=DEFAULT_TOL, σ=nothing, nneigh::Real=150, nthreads::Int=Threads.nthreads())
+    out in (:value, :gradient) || throw(ArgumentError("EwaldLaplace3D: out is :value or :gradient"))
+    nd >= 1 || throw(ArgumentError("EwaldLaplace3D: nd ≥ 1"))
     tm = Dict{Symbol,Float64}()
     selfmode = trg === nothing
     T = selfmode ? src : collect(Vec2, trg)
@@ -307,23 +318,38 @@ function EwaldLaplace3D(src::AbstractVector{Vec2}, trg=nothing; remainder=nothin
     σ0 = σ === nothing ? _calibrate_sigma(src, T, c, nneigh, sqrt(nneigh / (π * length(src) / (L[1] * L[2]))) / c) :
                          Float64(σ)
     R = remainder
-    if R !== nothing
-        R isa SymbolKernel && !R.tensor && R.base isa LaplaceKernel3D && :value in R.outputs ||
+    iv = ig = 0
+    if R isa SymbolKernel
+        !R.tensor && R.base isa LaplaceKernel3D && :value in R.outputs ||
             throw(ArgumentError("EwaldLaplace3D: the remainder is a scalar SymbolKernel with base LaplaceKernel3D " *
                                 "and the output :value"))
+        out === :gradient && !(:gradient in R.outputs) &&
+            throw(ArgumentError("EwaldLaplace3D: out = :gradient needs the remainder's output :gradient"))
+        iv = findfirst(==(:value), R.outputs); ig = out === :gradient ? findfirst(==(:gradient), R.outputs) : 0
+    elseif !(R === nothing || R isa LogSplitKernel{Float64})
+        throw(ArgumentError("EwaldLaplace3D: the remainder is a scalar SymbolKernel or a real LogSplitKernel"))
     end
-    σs = R === nothing ? σ0 : min(σ0, 2c * R.scale / _NYQ_H)
+    # a SymbolKernel: the grid resolves its scale; a LogSplitKernel (a log at ρ = 0, otherwise varying on the scale of
+    # ρ itself where the weight w is not negligible): the base's grid, refined as for an algebraic remainder
+    σs = R isa SymbolKernel ? min(σ0, 2c * R.scale / _NYQ_H) : σ0
     rc = c * σs
     S = L .+ 2rc
     P = Tuple(2 .* S)
-    h = π * σs / (2c) / (R === nothing ? 1.0 : _split_h(R))
+    h = π * σs / (2c) / (R === nothing ? 1.0 : R isa SymbolKernel ? _split_h(R) : _SPLIT_REFINE)
     M = ntuple(d -> 2 * ceil(Int, P[d] / (2h)), 2)
-    iv = R === nothing ? 0 : findfirst(==(:value), R.outputs)
-    Rv(ρ) = kernel_remainder(R, ρ)[iv]
-    R === nothing || _check_split_range(R, L, rc, σs, "EwaldLaplace3D")
+    Rv(ρ) = _rem_value(R, ρ, iv)
+    if R isa SymbolKernel
+        _check_split_range(R, L, rc, σs, "EwaldLaplace3D")
+    elseif R isa LogSplitKernel
+        ρneed = norm(L .+ rc .+ 6.5σs)
+        ρneed <= R.ρmax || throw(ArgumentError("EwaldLaplace3D: the LogSplitKernel reaches ρmax = $(R.ρmax), but the " *
+                                               "long-range window needs it out to $(round(ρneed; sigdigits=3))"))
+    end
+    # w R at ρ = 0 is 0 (w ~ U^m), also for a log R (−∞ there)
+    wR(ρ) = (w = _split_w(ρ, σs); w == 0 ? 0.0 : w * Rv(ρ))
     tm[:multiplier] = @elapsed begin
         K = R === nothing ? _windowed_fft(r -> (_phiL(norm(r), σs)[1],), 1, M, P, L, rc, σs) :
-            _windowed_fft(r -> (ρ = norm(r); (_phiL(ρ, σs)[1] + 4π * _split_w(ρ, σs) * Rv(ρ),)), 1, M, P, L, rc, σs;
+            _windowed_fft(r -> (ρ = norm(r); (_phiL(ρ, σs)[1] + 4π * wR(ρ),)), 1, M, P, L, rc, σs;
                           wmin=_split_wmin(tol))
         Khat = real.(view(K, :, :, 1)) ./ 4π
     end
@@ -331,17 +357,30 @@ function EwaldLaplace3D(src::AbstractVector{Vec2}, trg=nothing; remainder=nothin
         sx = [2π * (p[1] - c0[1]) / P[1] for p in src]; sy = [2π * (p[2] - c0[2]) / P[2] for p in src]
         tx = [2π * (p[1] - c0[1]) / P[1] for p in T]; ty = [2π * (p[2] - c0[2]) / P[2] for p in T]
         ntol = max(tol / 10, 100eps())     # FINUFFT's double-precision floor
-        plan1 = FINUFFT.finufft_makeplan(1, [M[1], M[2]], -1, 1, ntol; modeord=1, nthreads=nthreads)
+        plan1 = FINUFFT.finufft_makeplan(1, [M[1], M[2]], -1, nd, ntol; modeord=1, nthreads=nthreads)
         FINUFFT.finufft_setpts!(plan1, sx, sy)
-        plan2 = FINUFFT.finufft_makeplan(2, [M[1], M[2]], +1, 1, ntol; modeord=1, nthreads=nthreads)
+        plan2 = FINUFFT.finufft_makeplan(2, [M[1], M[2]], +1, nd, ntol; modeord=1, nthreads=nthreads)
         FINUFFT.finufft_setpts!(plan2, tx, ty)
     end
-    tm[:shortrange] = @elapsed St = R === nothing ? _sr_scalar(src, T, selfmode, rc, ρ -> erfc(ρ / σs) / (4π * ρ)) :
-        _sr_scalar(src, T, selfmode, max(rc, _split_rc(σs, tol)),
-                   ρ -> erfc(ρ / σs) / (4π * ρ) + _split_tail((ρ / σs)^2) * Rv(ρ))
+    rcs = R === nothing ? rc : max(rc, _split_rc(σs, tol))
+    St2 = nothing
+    tm[:shortrange] = @elapsed if out === :value
+        St = R === nothing ? _sr_scalar(src, T, selfmode, rc, ρ -> erfc(ρ / σs) / (4π * ρ)) :
+             _sr_scalar(src, T, selfmode, rcs, ρ -> erfc(ρ / σs) / (4π * ρ) + _split_tail((ρ / σs)^2) * Rv(ρ))
+    else
+        # ∇ₓ of φ_S/4π + (1 − w) R is r times dS(ρ) = φ_S′/(4πρ) + (1 − w) R′/ρ − (w′/ρ) R, w′/ρ = (2/σ²) e^{−U} U^{m−1}/(m−1)!
+        dS = R === nothing ? (ρ -> _phiS(ρ, σs)[2] / (4π * ρ)) :
+             function (ρ)
+                 U = (ρ / σs)^2
+                 _phiS(ρ, σs)[2] / (4π * ρ) + _split_tail(U) * _rem_dρ(R, ρ, ig) -
+                     (2 / σs^2) * exp(-U) * U^(_SPLIT_M - 1) / factorial(_SPLIT_M - 1) * Rv(ρ)
+             end
+        St = _sr_scalar_r(src, T, selfmode, rcs, (r, ρ) -> r[1] * dS(ρ))
+        St2 = _sr_scalar_r(src, T, selfmode, rcs, (r, ρ) -> r[2] * dS(ρ))
+    end
     kl0 = (2 / (σs * sqrt(π))) * (erfc((-L[1] - rc) / σs) / 2) * (erfc((-L[2] - rc) / σs) / 2) / 4π
     EwaldLaplace3D(σs, rc, M, Khat, plan1, plan2, length(src), length(T), selfmode, St,
-                   _coincident_pairs(src, T, selfmode), kl0, tm)
+                   _coincident_pairs(src, T, selfmode), kl0, tm, out, nd, P, St2)
 end
 
 """Scalar short-range matrix by target (column i: the sources within rc of target i, coincident ones skipped)."""
@@ -368,8 +407,57 @@ function _sr_scalar(src, T, selfmode, rc, kfun)
     SparseMatrixCSC(length(src), nt, colptr, rowval, nzval)
 end
 
-"""u = Σⱼ qⱼ/(4π|xᵢ − yⱼ|) for the planned sources/targets (q already includes quadrature weights)."""
-function ewald_apply(E::EwaldLaplace3D, q::AbstractVector{<:Real})
+"""
+u = Σⱼ qⱼ/(4π|xᵢ − yⱼ|) for the planned sources/targets (q already includes quadrature weights): a vector, or with
+`out = :gradient` a `Vec2` per target; with `nd` > 1, q is nsrc × nd and the result ntrg × nd.
+"""
+function ewald_apply(E::EwaldLaplace3D, q::AbstractVecOrMat{<:Real})
+    (E.out === :value && E.nd == 1 && q isa AbstractVector) && return _ewald_laplace_value(E, q)
+    Q = Matrix{Float64}(reshape(q, E.nsrc, :))
+    size(Q, 2) == E.nd || throw(DimensionMismatch("ewald_apply: $(size(Q, 2)) densities for a plan of $(E.nd)"))
+    F = Array{ComplexF64}(undef, E.M[1], E.M[2], E.nd)
+    FINUFFT.finufft_exec!(E.plan1, Matrix{ComplexF64}(Q), F)
+    U = Matrix{ComplexF64}(undef, E.ntrg, E.nd)
+    if E.out === :value
+        F .*= E.Khat
+        FINUFFT.finufft_exec!(E.plan2, F, U)
+        u = real.(U)
+        _sr_apply!(u, E.St, Q, 1)
+        @inbounds for d in 1:E.nd
+            if E.selfmode
+                for i in 1:E.ntrg
+                    u[i, d] -= E.kl0 * Q[i, d]
+                end
+            end
+            for (i, j) in E.coinc
+                u[i, d] -= E.kl0 * Q[j, d]
+            end
+        end
+        return E.nd == 1 && q isa AbstractVector ? vec(u) : u
+    end
+    # gradient: ∂ₓu + i ∂ᵧu in one complex transform per density (both fields real), multiplier (i k₁ − k₂) K̂; the
+    # Nyquist modes dropped (odd derivative); ∇φ_L(0) = 0, so nothing at the coincident pairs
+    M1, M2 = E.M; P1, P2 = E.P
+    @inbounds Threads.@threads for b in 1:M2
+        m2 = b - 1 < M2 ÷ 2 ? b - 1 : b - 1 - M2
+        k2 = m2 == -M2 ÷ 2 ? 0.0 : 2π * m2 / P2
+        for a in 1:M1
+            m1 = a - 1 < M1 ÷ 2 ? a - 1 : a - 1 - M1
+            k1 = m1 == -M1 ÷ 2 ? 0.0 : 2π * m1 / P1
+            c = complex(-k2, k1) * E.Khat[a, b]
+            for d in 1:E.nd
+                F[a, b, d] *= c
+            end
+        end
+    end
+    FINUFFT.finufft_exec!(E.plan2, F, U)
+    gx = real.(U); gy = imag.(U)
+    _sr_apply!(gx, E.St, Q, 1); _sr_apply!(gy, E.St2, Q, 1)
+    G = [Vec2(gx[i, d], gy[i, d]) for i in 1:E.ntrg, d in 1:E.nd]
+    E.nd == 1 && q isa AbstractVector ? vec(G) : G
+end
+
+function _ewald_laplace_value(E::EwaldLaplace3D, q::AbstractVector{<:Real})
     length(q) == E.nsrc || throw(DimensionMismatch("ewald_apply: $(length(q)) strengths for $(E.nsrc) sources"))
     F = Matrix{ComplexF64}(undef, E.M[1], E.M[2])
     FINUFFT.finufft_exec!(E.plan1, complex.(Vector{Float64}(q)), F)

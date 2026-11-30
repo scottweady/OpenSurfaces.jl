@@ -11,7 +11,7 @@ The weight ``(1 + t)^{-1/2}`` of the edge layer is the singularity of a first-ki
 ``\Gamma`` should be smooth: at a corner the density's singularity has another exponent, which the weight does not
 represent, and `discretize_curve` refines toward the corner (up to `maxpanels`) without resolving it.
 
-## The tangential edge weight
+## Edge profiles
 
 The edge weight ``(1 + t)^{-1/2}`` represents ``d^{-1/2}`` times a smooth function. Terms such as
 ``d^{1/2}\log d`` in a density converge only algebraically in the panel size (about ``h``). For the tangential
@@ -20,6 +20,9 @@ removes it ([Geometry](@ref method-geometry)); the profile is the caller's (Open
 the tangential smooth weights are exact to degree ``p - 1`` only (not ``2p - 1``), so the weighted panels get a larger
 near zone (the radius for ``\rho^2`` instead of ``\rho``); and it needs the 2×2 form of the corrections without
 upsampling. Terms of higher order that the profile does not carry (e.g. ``d^{3/2}\log d``) remain.
+
+A `ScalarEdgeWeight` (the profile on every component) has the same costs, but takes scalar kernels as well. With
+either kind of profile, `density = :smooth` does not see it, and a `GradientKernel` is refused.
 
 ## Densities: stored or smooth
 

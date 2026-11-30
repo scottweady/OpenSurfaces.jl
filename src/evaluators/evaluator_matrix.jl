@@ -98,6 +98,7 @@ plus the corrections. Its layout is the kernel's shape: Nt × N (scalar), 2Nt ×
 `eps`. With `density = :smooth` or `upsampling`, the interpolation from the nodes is included.
 """
 function evaluator_matrix(E::Evaluator)
+    E.nl == 0 || throw(ArgumentError("evaluator_matrix: not for an evaluator with `lines`"))
     length(E.trg) == 1 || throw(ArgumentError("evaluator_matrix: one target set"))
     X = E.trg[1]; nout, nin = E.shape
     K, self = _pair_kernel(E); tdep = hasmethod(K, Tuple{Int,Vec2})
@@ -137,7 +138,7 @@ targets are its source mesh's nodes (`targets = :area`, a scalar or tensor kerne
 block-Jacobi preconditioner applies `blocks[g] \\ y[idx[g]]` on each group.
 """
 function local_blocks(E::Evaluator, groups)
-    ok = E.ad !== nothing && length(E.trg) == 1 && E.trg[1] === E.ad.x && E.up === nothing && E.shape[1] == E.shape[2]
+    ok = E.nl == 0 && E.ad !== nothing && length(E.trg) == 1 && E.trg[1] === E.ad.x && E.up === nothing && E.shape[1] == E.shape[2]
     ok || throw(ArgumentError("local_blocks: an evaluator of area sources at their own nodes (targets = :area), a " *
                               "scalar or tensor kernel, no upsampling"))
     ad = E.ad; p2 = ad.p^2; X = E.trg[1]; d = E.shape[1]
@@ -158,6 +159,7 @@ end
 _ndensity(E::Evaluator) = E.up === nothing ? length(E.src) : length(E.up[2].x)
 
 function Base.size(E::Evaluator)
+    E.nl == 0 || throw(ArgumentError("an Evaluator with `lines` has no operator interface"))
     length(E.trg) == 1 || throw(ArgumentError("an Evaluator with several target sets has no single size"))
     (E.shape[1] * length(E.trg[1]), E.shape[2] * _ndensity(E))
 end

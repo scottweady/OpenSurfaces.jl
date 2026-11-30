@@ -377,3 +377,17 @@ end
         println("    smooth_weights p = $p: max rel error $(maximum(errs)); ad.w / wfac: $(maximum(naive))")
     end
 end
+
+@testset "panel_gradients" begin
+    # the coordinates are polynomials of degree < p in the panel parameters, so their gradient is exact (to rounding,
+    # which dσ/dt = 1/(4σ) amplifies to ~1e-10 next to Γ on the √d edge quads); a quadratic
+    # is exact on straight panels and accurate to the panel geometry on curved ones
+    for p in (6, 8)
+        bd, ad, _ = build_mesh(discretize_curve(θ -> Vec2(1.5cos(θ), 0.75sin(θ)), p; tol=1e-8), p)
+        Dx, Dy = panel_gradients(ad)
+        x = getindex.(ad.x, 1); y = getindex.(ad.x, 2)
+        @test maximum(abs, Dx * x .- 1) < 1e-9 && maximum(abs, Dy * x) < 1e-9
+        @test maximum(abs, Dx * y) < 1e-9 && maximum(abs, Dy * y .- 1) < 1e-9
+        @test maximum(abs, Dx * (x .* y) .- y) < 1e-6 && maximum(abs, Dy * (x .^ 2) ) < 1e-6
+    end
+end

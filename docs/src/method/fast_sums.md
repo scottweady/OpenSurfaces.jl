@@ -12,6 +12,7 @@ An `Evaluator` picks the sum by the kernel's type:
 | `MHKernel`, `MHNormalKernel` | FMM2D (Helmholtz at the imaginary wavenumber ``ik``; default), or Ewald + NUFFT (`RadialEwald2D`, `fast = :ewald`) |
 | `StokesKernel(μ_2D, μ_3D)` (G2 + G3) | Ewald + NUFFT (`EwaldStokes3D` with `μ_2D`; default) |
 | `SymbolKernel` of base `Stokeslet3D` or `LaplaceKernel3D` | Ewald + NUFFT of the whole kernel (default) |
+| `GradientKernel` | Ewald + NUFFT of the gradient (`EwaldLaplace3D`, `out = :gradient`; default) |
 | `BiharmonicGradient2D` + a `remainder` with a far field | Ewald + NUFFT of the whole kernel (`RadialEwald2D`, `out = :bgrad`; default) |
 | `LaplaceKernel3D` or `BiharmonicGradient2D` + a `remainder` without one | local sum over the pairs closer than ``\rho_c`` |
 | any other | direct |
@@ -79,7 +80,12 @@ With a finite `μ_2D`, `EwaldStokes3D` sums ``G_2 + G_3`` (`StokesKernel`) on on
 With few targets (a boundary's nodes) the direct sum is faster, and `fast = :auto` takes it (above).
 
 `EwaldLaplace3D` is the same split for the 3D Laplace kernel ``1/(4\pi\rho)``: a scalar multiplier, one NUFFT pair
-per sum, and the self value ``\phi_L(0)/4\pi`` subtracted at coincident pairs.
+per sum, and the self value ``\phi_L(0)/4\pi`` subtracted at coincident pairs. With `out = :gradient` it sums the in-plane gradient
+(`GradientKernel`): the multiplier times ``i k`` (``\partial_x + i\partial_y`` in one complex transform, the Nyquist
+modes dropped) and the short range differentiated, ``\nabla_x = r\,S'(\rho)/\rho``. `nd` sums several scalar
+densities in one pass (a source matrix ``N_{\rm src} \times n_d``), for values or gradients. A remainder is the
+remainder of a scalar `SymbolKernel` or a real `LogSplitKernel` (a logarithm at ``\rho = 0``); the latter is split by
+the weight below on the base's grid, refined twice, and its table must reach the long-range window.
 
 ## A whole kernel from its symbol
 

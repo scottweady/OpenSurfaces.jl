@@ -108,6 +108,22 @@ function _area_far(K::StokesKernel, R, fast, plan, src, trg, self, C, eps)
     _EwaldFar(self ? EwaldStokes3D(src; μ_3D=K.μ_3D, μ_2D=K.μ_2D, tol=eps) :
                      EwaldStokes3D(src, trg[1]; μ_3D=K.μ_3D, μ_2D=K.μ_2D, tol=eps))
 end
+# the gradient of LaplaceKernel3D or of a scalar SymbolKernel (base LaplaceKernel3D): Ewald with out = :gradient (the
+# SymbolKernel as the plan's remainder); a given plan (several densities: `nd`) must be such a plan
+function _area_far(K::GradientKernel, R, fast, plan, src, trg, self, C, eps)
+    R === nothing || throw(ArgumentError("Evaluator: no remainder for a GradientKernel (pass the SymbolKernel to it)"))
+    fast in (:auto, :ewald, :direct) ||
+        throw(ArgumentError("Evaluator: fast = :auto, :ewald or :direct for a GradientKernel"))
+    if plan !== nothing
+        plan isa EwaldLaplace3D && plan.out === :gradient ||
+            throw(ArgumentError("Evaluator: the plan of a GradientKernel is an EwaldLaplace3D with out = :gradient"))
+        return _EwaldLaplaceFar(plan)
+    end
+    (fast === :direct || (fast === :auto && _few_targets(trg, eps))) && return _DirectFar()
+    X = reduce(vcat, trg)
+    _EwaldLaplaceFar(length(trg) == 1 && X == src ? EwaldLaplace3D(src; remainder=K.rem, out=:gradient, tol=eps) :
+                                                  EwaldLaplace3D(src, X; remainder=K.rem, out=:gradient, tol=eps))
+end
 function _area_far(K, R, fast, plan, src, trg, self, C, eps)
     R === nothing || throw(ArgumentError("Evaluator: no remainder for $(typeof(K))"))
     _DirectFar()

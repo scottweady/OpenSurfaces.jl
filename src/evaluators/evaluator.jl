@@ -45,7 +45,8 @@ end
 
 """
     Evaluator(K, ad::AreaDisc; targets=:area, bd=nothing, density=:stored, fast=:auto, remainder=nothing,
-              plan=nothing, tol=DEFAULT_TOL, eps=tol, near_factor=nothing, opts=nothing, upsampling=nothing)
+              plan=nothing, tol=DEFAULT_TOL, eps=tol, near_factor=nothing, opts=nothing, upsampling=nothing,
+              lines=nothing)
     Evaluator(K, bd::BoundaryDisc; targets, fast=:auto, tol=DEFAULT_TOL, eps=tol)
 
 The potential of kernel `K` from area (or boundary) sources at `targets`: `:area` (the area nodes), `:boundary` (the
@@ -68,6 +69,10 @@ matrix of a direct-sum evaluator.
   densities, no remainder) the fast sum runs over its points, the density interpolated to them (`upsample`).
 - `tol`: the local corrections; `eps`: the fast sum (fixed here for Ewald and the local sum of a remainder; per call
   `E(f; eps)` for the FMMs).
+- `lines`: a `PanelSides` of `ad`: line sources on the panel sides as well, in the same fast sum (their nodes appended
+  to the sources) with their own near corrections (`line_correction`); `E(f; line = g)` adds the potential of the line
+  density g (values at `lines.bd`'s nodes). Scalar densities, no upsampling; `evaluator_matrix` and the operator
+  interface are not available then.
 
 As a linear operator (one target set) on interleaved `Float64` vectors (plain ones for a scalar kernel):
 `size(E)`, `mul!(y, E, x)`, `E * x`; `evaluator_matrix(E)` is its dense matrix and `local_blocks(E, groups)` the
@@ -86,18 +91,29 @@ struct Evaluator{K,R,F}
     C::Vector{SparseMatrixCSC{Float64,Int}}
     far::F
     eps::Float64
+    nl::Int                                                    # line sources (`lines`): the last nl of src and w
+    Cl::Vector{SparseMatrixCSC{Float64,Int}}                   # their near corrections, per target set
 end
 
 function Evaluator(K, ad::AreaDisc; targets=:area, bd=nothing, density::Symbol=:stored, fast::Symbol=:auto,
                    remainder=nothing, plan=nothing, tol::Real=DEFAULT_TOL, eps::Real=tol, near_factor=nothing,
-                   opts=nothing, upsampling=nothing)
+                   opts=nothing, upsampling=nothing, lines=nothing)
     _check_area_args(ad, density, remainder, upsampling)
     ckw = (; tol, near_factor, opts, upsampling)
     sets = targets isa Tuple ? collect(targets) : [targets]
     srcd, ainfo, smooth = _source_mesh(ad, density)
     sh, Kc = _correction_setup(K, remainder, ad)
     C = [_slots(c, sh) for c in _set_corrections(srcd, ad, Kc, sets, bd, density, ainfo, ckw)]
-    _area_evaluator(K, remainder, sh, C, ad, srcd, smooth, sets, bd, density, fast, plan, upsampling, eps)
+    Cl = SparseMatrixCSC{Float64,Int}[]
+    if lines !== nothing
+        lines isa PanelSides || throw(ArgumentError("Evaluator: `lines` is a PanelSides (panel_sides(ad))"))
+        upsampling === nothing && sh[2] == 1 ||
+            throw(ArgumentError("Evaluator: `lines` takes scalar densities and no upsampling"))
+        lq = LineQuad(lines.bd; tol)
+        Cl = [_slots(line_correction(Kc, lq, t === :area ? ad.x : t === :boundary ? bd.x : collect(Vec2, t)), sh)
+              for t in sets]
+    end
+    _area_evaluator(K, remainder, sh, C, ad, srcd, smooth, sets, bd, density, fast, plan, upsampling, eps, lines, Cl)
 end
 
 """
@@ -114,6 +130,8 @@ function Evaluator(Ks::Tuple, ad::AreaDisc; targets=:area, bd=nothing, density::
     n = length(Ks)
     n >= 1 || throw(ArgumentError("Evaluator: no kernels"))
     plan === nothing || throw(ArgumentError("Evaluator: `plan` is for one kernel"))
+    any(_is_pv, Ks) && throw(ArgumentError("Evaluator: a GradientKernel (principal value) is not taken in a tuple of " *
+                                           "kernels; build its own Evaluator"))
     Rs = remainder === nothing ? ntuple(_ -> nothing, n) : remainder
     Rs isa Tuple && length(Rs) == n ||
         throw(ArgumentError("Evaluator: with several kernels, `remainder` is a tuple of one entry per kernel"))
@@ -181,13 +199,16 @@ function _set_corrections(srcd, ad, Kc, sets, bd, density, ainfo, ckw; kw...)
     end
 end
 
-function _area_evaluator(K, remainder, sh, C, ad, srcd, smooth, sets, bd, density, fast, plan, upsampling, eps)
+function _area_evaluator(K, remainder, sh, C, ad, srcd, smooth, sets, bd, density, fast, plan, upsampling, eps,
+                         lines=nothing, Cl=SparseMatrixCSC{Float64,Int}[])
     trg = Vector{Vec2}[t === :area ? ad.x : t === :boundary ? bd.x : collect(Vec2, t) for t in sets]
     src, w = upsampling === nothing ? (srcd.x, srcd.w) : (upsampling.x, upsampling.w)
-    self = density === :stored && sets == [:area] && upsampling === nothing
+    nl = lines === nothing ? 0 : length(lines.bd.x)
+    nl > 0 && (src = vcat(src, lines.bd.x); w = vcat(w, lines.bd.w))
+    self = density === :stored && sets == [:area] && upsampling === nothing && nl == 0
     far = _area_far(K, remainder, fast, plan, src, trg, self, C, eps)
     Evaluator(K, remainder, sh, src, w, smooth, upsampling === nothing ? nothing : (upsampling, ad), ad, trg,
-              Vector{SparseMatrixCSC{Float64,Int}}(C), far, Float64(eps))
+              Vector{SparseMatrixCSC{Float64,Int}}(C), far, Float64(eps), nl, Vector{SparseMatrixCSC{Float64,Int}}(Cl))
 end
 
 function Evaluator(K, bd::BoundaryDisc; targets, fast::Symbol=:auto, tol::Real=DEFAULT_TOL, eps::Real=tol)
@@ -197,7 +218,8 @@ function Evaluator(K, bd::BoundaryDisc; targets, fast::Symbol=:auto, tol::Real=D
     Kc = _correction_kernel(K, _probe_kernel(K, sh, bd.x))
     C = [_slots(line_correction(Kc, lq, X), sh) for X in trg]
     far = fast === :direct || !(K isa MHKernel) ? _DirectFar() : _HFMM2DFar(:value)
-    Evaluator(K, nothing, sh, bd.x, bd.w, nothing, nothing, nothing, trg, C, far, Float64(eps))
+    Evaluator(K, nothing, sh, bd.x, bd.w, nothing, nothing, nothing, trg, C, far, Float64(eps), 0,
+              SparseMatrixCSC{Float64,Int}[])
 end
 
 """
@@ -207,18 +229,59 @@ The potential of `f` (values at the source nodes) at the targets: a vector, or a
 sets the fast sum's accuracy per call for the FMM paths only; the Ewald plan and the local sum of a remainder fix
 theirs at construction, so there a different `eps` is an `ArgumentError` (build another evaluator instead).
 """
-function (E::Evaluator)(f::AbstractVector; eps::Real=E.eps)
+function (E::Evaluator)(f::AbstractVector; eps::Real=E.eps, line=nothing)
     eps == E.eps || !(E.far isa Union{_EwaldFar,_EwaldLaplaceFar,_RadialEwaldFar,_LocalFar}) ||
         throw(ArgumentError("Evaluator: eps = $eps differs from the $(E.eps) this evaluator's " *
                             "$(E.far isa _LocalFar ? "local sum" : "Ewald plan") was built for; it cannot change per call"))
+    line === nothing || E.nl > 0 || throw(ArgumentError("Evaluator: a line density needs `lines`"))
+    na = length(E.w) - E.nl; wa = E.nl == 0 ? E.w : E.w[1:na]
     f̃ = E.smooth === nothing ? f : to_unweighted(E.smooth[1], E.smooth[2], f)
-    src = E.up !== nothing ? upsample(E.up[1], E.up[2], f̃) .* E.w :
-          (E.smooth === nothing && E.ad !== nothing && E.ad.tw !== nothing) ? source_strengths(E.ad, f̃) : f̃ .* E.w
+    src = E.up !== nothing ? upsample(E.up[1], E.up[2], f̃) .* wa :
+          (E.smooth === nothing && E.ad !== nothing && E.ad.tw !== nothing) ? source_strengths(E.ad, f̃) : f̃ .* wa
+    g = E.nl == 0 ? nothing : line === nothing ? zeros(E.nl) : Vector{Float64}(line)
+    g === nothing || length(g) == E.nl || throw(DimensionMismatch("Evaluator: $(length(g)) line values for $(E.nl) nodes"))
+    E.nl > 0 && (src = vcat(src, g .* E.w[na+1:end]))
     U = _far_apply(E.far, E, src, Float64(eps))
     nout, nin = E.shape
     out = map(eachindex(E.trg)) do s
-        nout == 1 ? U[s] .+ E.C[s] * f̃ : nin == 1 ? U[s] .+ deinterleave(E.C[s] * f̃) :
-                    U[s] .+ deinterleave(E.C[s] * interleave(f̃))
+        u = nout == 1 ? U[s] .+ E.C[s] * f̃ : nin == 1 ? U[s] .+ deinterleave(E.C[s] * f̃) :
+                        U[s] .+ deinterleave(E.C[s] * interleave(f̃))
+        E.nl == 0 ? u : nout == 1 ? u .+ E.Cl[s] * g : u .+ deinterleave(E.Cl[s] * g)
     end
     length(out) == 1 ? out[1] : Tuple(out)
+end
+
+"""
+    E(F::AbstractMatrix; eps=E.eps)
+
+Several scalar densities at once (the columns of F; scalar-density kernels, `kernel_shape` (·, 1)): a matrix with a
+column per density (of `Vec2` for a vector kernel), or a tuple of them (several sets). An `EwaldLaplace3D` plan of
+`nd = size(F, 2)` (given as `plan`) sums them in one pass; other far fields go column by column.
+"""
+function (E::Evaluator)(F::AbstractMatrix; eps::Real=E.eps, line=nothing)
+    E.shape[2] == 1 || throw(ArgumentError("Evaluator: E(F) with a matrix takes scalar densities"))
+    nd = size(F, 2)
+    line === nothing || E.nl > 0 || throw(ArgumentError("Evaluator: a line density needs `lines`"))
+    line === nothing || size(line) == (E.nl, nd) ||
+        throw(DimensionMismatch("Evaluator: the line densities are $(E.nl) × $nd"))
+    na = length(E.w) - E.nl; wa = E.nl == 0 ? E.w : E.w[1:na]
+    if E.far isa _EwaldLaplaceFar && E.far.plan.nd > 1
+        E.far.plan.nd == nd || throw(DimensionMismatch("Evaluator: $nd densities for a plan of $(E.far.plan.nd)"))
+        eps == E.eps || throw(ArgumentError("Evaluator: eps cannot change per call for an Ewald plan"))
+        F̃ = E.smooth === nothing ? Matrix{Float64}(F) : reduce(hcat, [to_unweighted(E.smooth[1], E.smooth[2], f) for f in eachcol(F)])
+        S = E.up !== nothing ? reduce(hcat, [upsample(E.up[1], E.up[2], f) .* wa for f in eachcol(F̃)]) : F̃ .* wa
+        Gl = E.nl == 0 ? nothing : line === nothing ? zeros(E.nl, nd) : Matrix{Float64}(line)
+        E.nl > 0 && (S = vcat(S, Gl .* E.w[na+1:end]))
+        U = ewald_apply(E.far.plan, S)
+        o = cumsum([0; length.(E.trg)])
+        out = map(eachindex(E.trg)) do s
+            Us = U[o[s]+1:o[s+1], :]
+            CF = E.C[s] * F̃
+            E.nl > 0 && (CF = CF .+ E.Cl[s] * Gl)
+            E.shape[1] == 1 ? Us .+ CF : Us .+ reduce(hcat, [deinterleave(c) for c in eachcol(CF)])
+        end
+        return length(out) == 1 ? out[1] : Tuple(out)
+    end
+    cols = [E(f; eps, line=line === nothing ? nothing : line[:, d]) for (d, f) in enumerate(eachcol(F))]
+    cols[1] isa Tuple ? Tuple(reduce(hcat, [c[s] for c in cols]) for s in eachindex(cols[1])) : reduce(hcat, cols)
 end

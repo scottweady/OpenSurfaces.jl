@@ -70,6 +70,29 @@ A density on the area mesh comes in one of two forms, chosen when you build an e
 To integrate a smooth function sampled at the nodes yourself, `smooth_weights(ad)` gives the weights of the same rule:
 ``\int_\Omega f\,dA \approx`` `sum(smooth_weights(ad) .* f)`, to the accuracy of the mesh (1e-12 for polynomials).
 
+## An edge profile
+
+The edge weight ``(1 + t)^{-1/2}`` holds ``d^{-1/2}`` times a smooth function. A density whose edge behaviour is not
+of that form (a ``d^{1/2}\log d`` term, a bounded profile on the scale of a length ``\ell``) converges only
+algebraically on it. If you know the profile, for instance from the Wiener–Hopf solution of the half-plane problem,
+pass it to the mesh as an `EdgeWeight`, a table of ``\psi(x)``, ``x = d/\ell``, on geometric panels with a power-law
+head and tail:
+
+```julia
+# ψ tabulated at 16 Chebyshev nodes on each of 20 panels [x0 2^(k−1), x0 2^k]
+tc = [cos(π * (2j - 1) / 32) for j in 1:16]
+ψ = ScalarEdgeWeight(1.0, 1e-3, tc, vals; c1, c2, cinf, αinf)    # vals: 16 × 20; ψ ≈ 1 + c1 x log x + c2 x below x0
+bd, ad, _ = build_mesh(pans, p; tw = with_scale(ψ, ℓ))           # the profile at the scale ℓ
+```
+
+A `ScalarEdgeWeight` multiplies every component of the density on the edge quads,
+``\mu = (1 + t)^{-1/2}\,\psi(d/\ell)\,\tilde\mu``, and works with any kernel; its head ``\psi \approx x^\beta`` (keyword
+`β`) can also cancel the ``d^{-1/2}`` (``\beta = 1/2``: a bounded density). A `TangentialEdgeWeight` multiplies only
+the tangential component of a vector density (the ``d^{1/2}\log d`` term of a film forced along its edge) and takes
+vector and tensor kernels only. Either way the stored density is still ``\tilde\mu``: `point_density(ad, μ̃)` gives
+the values of ``\mu`` at the nodes and `source_strengths(ad, μ̃)` the far-field sources. See
+[Geometry](@ref method-geometry) and [Limits](@ref "Edge profiles").
+
 ## An evaluator
 
 An `Evaluator` is the potential of a kernel from sources on a mesh, at a set of targets: the plain quadrature rule
@@ -221,3 +244,60 @@ S = SingleLayer3D(ad; remainder = K)                                 # the opera
 ```
 
 See [Kernels from Fourier symbols](@ref method-symbols) for the conditions on the base and the remainder.
+
+## Gradients of radial kernels
+
+`GradientKernel` is the in-plane gradient ``\nabla_x K(x - y)`` of a radial scalar kernel
+``K = 1/(4\pi\rho) + R(\rho)``. It is ``O(1/\rho^2)`` and odd, so its area potential is a principal value at targets
+on the film; the near corrections take it as such ([Quadrature](@ref method-quadrature)). It is a vector kernel
+(`kernel_shape` ``(2, 1)``): a scalar density in, a `Vec2` per target out.
+
+```julia
+G = GradientKernel(LaplaceKernel3D())           # ∇ 1/(4πρ); R = 0
+E = Evaluator(G, ad; tol = 1e-8)                # far field by Ewald (EwaldLaplace3D with out = :gradient)
+g = E(1 ./ ad.wfac)                             # ∇S[1] on the unit disc: (E(r) − K(r))/(πr) x̂, to about tol
+```
+
+The remainder ``R`` is the remainder of a scalar `SymbolKernel` with base `LaplaceKernel3D()` and the outputs
+`:value` and `:gradient` (`GradientKernel(K)`), or a real `LogSplitKernel`, for a remainder with a logarithm at
+``\rho = 0`` that a Hankel table cannot hold (`GradientKernel(LaplaceKernel3D(), R)`; its `ρmax` must reach the Ewald
+window). `kernel_derivative(R, ρ)` is the derivative of such a table.
+
+Several scalar densities go through one Ewald pass: build the plan for ``n_d`` densities and pass a matrix,
+
+```julia
+plan = EwaldLaplace3D(ad.x; out = :gradient, nd = 2, tol = 1e-8)
+U = Evaluator(G, ad; plan, tol = 1e-8)([f1 f2])   # length(ad) × 2 Vec2s
+```
+
+`E(F)` with a matrix also works without such a plan (column by column). Targets on ``\Gamma`` or on a panel side, a
+tuple of kernels and a mesh with an edge profile (either kind, below) are refused.
+
+## Panel sides as line sources
+
+A density that is a polynomial on each panel jumps across the panel sides, so its distributional derivative is the
+per-panel derivative plus line sources of the jumps on the sides. `panel_sides(ad)` gives the interior sides of a mesh
+(the sides on ``\Gamma`` left out) as open curve panels, each paired with its neighbour and integrated once, as the
+jump on one curve:
+
+```julia
+S = panel_sides(ad)                 # PanelSides: S.bd (a BoundaryDisc of the sides), S.n, S.T, S.kP, S.kQ
+v = randn(length(ad))
+jump = S.T * v                      # v_P − v_Q at the nodes of the sides (v_P alone on an unpaired side)
+```
+
+`S.n` is the unit normal out of the side's panel ``P`` at each node (`S.bd.n` is not oriented); `S.kQ` is 0 on a side
+without a neighbour of the same extent (a T-junction of the interior mesh). The sides have ``q = 2p + 4``
+Gauss–Legendre nodes by default: the trace of a density times a smooth factor has a higher degree than the trace
+itself. On the edge quads the sides across the layer are parametrized by ``\sigma = \sqrt{(1 + t)/2}``, in which a
+``\sqrt d`` density is smooth.
+
+An evaluator takes the sides as extra sources in the same fast sum, with their own near corrections (`line_correction`):
+
+```julia
+E = Evaluator(GradientKernel(LaplaceKernel3D()), ad; lines = S)
+u = E(f; line = jump .* getindex.(S.n, 1))      # area density f plus a line density at the nodes of S.bd
+```
+
+Line sources take scalar densities and no upsampling; `evaluator_matrix`, `local_blocks` and the operator interface
+refuse an evaluator with lines.
