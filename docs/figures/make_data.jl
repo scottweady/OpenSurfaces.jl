@@ -1,5 +1,5 @@
 # The data behind the figures of OpenSurfaces' documentation, as CSV files in docs/figures/data/ (plot_figures.py
-# reads them). Every number is measured here against an exact reference or a direct sum (about 2.5 minutes in all,
+# reads them). Every number is measured here against an exact reference or a direct sum (about 3 minutes in all,
 # 8 threads).
 #   julia -t 8 --project=docs docs/figures/make_data.jl          (from the package root)
 using OpenSurfaces, LinearAlgebra, Printf, Random, Logging
@@ -209,3 +209,5 @@ csv("pointwise_map.csv", ("x", "y", "error"), maprows)
 csv("pointwise_dist.csv", ("tol", "d", "error"), distrows)
 csv("pointwise_tol.csv", ("p", "tol", "set", "error"), tolrows)
 @printf("pointwise: %.0f s\n", time() - t0)
+
+include("examples_data.jl")      # the figures of the Examples page

@@ -1,7 +1,7 @@
 # The figures of OpenSurfaces' documentation, from the CSV files of make_data.jl, in the light and dark renderings
 # of the site (docs/src/assets/<name>-light.png, -dark.png):
-#   for m in light dark; do FIGSTYLE_DOCS=$m ~/miniconda3/envs/figures/bin/python docs/figures/plot_figures.py; done
-# (from the package root). Mesh panels are colored by their class (figstyle's MESH roles), cases and methods by the
+#   for m in light dark; do FIGSTYLE_DOCS=$m ~/miniconda3/envs/figures/bin/python docs/figures/plot_figures.py [names]; done
+# (from the package root; names: only those figures, e.g. plates freesurface piston). Mesh panels are colored by their class (figstyle's MESH roles), cases and methods by the
 # qualitative palette, fields by FIELD; exact values and error = tol are dashed lines in the ink color.
 import csv, os, sys
 import numpy as np
@@ -294,7 +294,149 @@ def pointwise():
     fs.save(fig, "pointwise")
 
 
-gallery()
-validation()
-examples()
-pointwise()
+# ---- the Examples page: charged plates, plates on a free surface, a vibrating plate -----------------------------------
+def curve_paths(name):
+    """The outlines of make_data.jl's curves CSV as closed (x, y) arrays, by curve."""
+    c = read(name)
+    return [(c["x"][c["curve"] == k], c["y"][c["curve"] == k]) for k in np.unique(c["curve"])]
+
+
+def inside_triangulation(x, y, outer, holes=()):
+    """A Delaunay triangulation of scattered nodes, keeping the triangles whose centroid lies in an outer curve and
+    in no hole."""
+    from matplotlib.tri import Triangulation
+    from matplotlib.path import Path
+    tri = Triangulation(x, y)
+    cx, cy = x[tri.triangles].mean(axis=1), y[tri.triangles].mean(axis=1)
+    pts = np.c_[cx, cy]
+    keep = np.zeros(len(cx), bool)
+    for ox, oy in outer:
+        keep |= Path(np.c_[ox, oy]).contains_points(pts)
+    for hx, hy in holes:
+        keep &= ~Path(np.c_[hx, hy]).contains_points(pts)
+    tri.set_mask(~keep)
+    return tri
+
+
+def draw_outlines(ax, paths, lw=0.8):
+    for x, y in paths:
+        ax.plot(np.r_[x, x[0]], np.r_[y, y[0]], color=fs.INK, lw=lw, solid_capstyle="round")
+
+
+def plates():
+    d = read("plates_density.csv"); paths = curve_paths("plates_curves.csv")
+    outer = [paths[0], paths[1], paths[3]]; holes = [paths[2]]
+    fig = plt.figure(figsize=(fs.WIDTH * 1.2, 2.5))
+    gs = fig.add_gridspec(1, 2, width_ratios=[3.2, 1], wspace=0.25)
+    ax0, ax1 = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
+    # (a) the charge density with the middle plate at potential 1, the others grounded
+    tri = inside_triangulation(d["x"], d["y"], outer, holes)
+    vmax = 2 * np.median(np.abs(d["sigma"]))              # σ ~ d^{-1/2} at the edges: clip the color range there
+    im = ax0.tripcolor(tri, np.clip(d["sigma"], -vmax, vmax), cmap=fs.DIV, shading="gouraud", vmin=-vmax, vmax=vmax,
+                       rasterized=True)
+    draw_outlines(ax0, paths); bare(ax0)
+    ax0.set_xlabel(r"charge density $\sigma$, middle plate at potential 1, the others at 0")
+    cb = fig.colorbar(im, ax=ax0, fraction=0.03, pad=0.01)
+    cb.outline.set_edgecolor(fs.INK); cb.ax.tick_params(labelsize=7.5, color=fs.INK, direction="in")
+    fs.panel(ax0, "a")
+    # (b) the capacitance matrix
+    c = read("plates_capacitance.csv")
+    C = np.zeros((3, 3))
+    for i, j, v in zip(c["i"].astype(int), c["j"].astype(int), c["C"]):
+        C[i - 1, j - 1] = v
+    m = np.abs(C).max()
+    ax1.imshow(C, cmap=fs.DIV, vmin=-m, vmax=m)
+    for i in range(3):
+        for j in range(3):
+            ax1.text(j, i, f"{C[i, j]:.2f}", ha="center", va="center", fontsize=8,
+                     color="white" if abs(C[i, j]) > 0.55 * m else fs.INK)
+    ax1.set_xticks(range(3)); ax1.set_yticks(range(3))
+    ax1.set_xticklabels(["disc", "ellipse", "square"], fontsize=7.5)
+    ax1.set_yticklabels(["disc", "ellipse", "square"], fontsize=7.5)
+    ax1.tick_params(length=0)
+    ax1.set_xlabel(r"capacitance matrix, $C_{ij}$")
+    fs.panel(ax1, "b")
+    fs.save(fig, "plates")
+
+
+def freesurface():
+    fig = plt.figure(figsize=(fs.WIDTH * 1.1, 2.9))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1, 1.15], wspace=0.35)
+    ax0, ax1 = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
+    # (a) the torque on each disc against the gap, relative to one disc alone
+    d = read("freesurface_torque.csv")
+    fs.line(ax0, d["gap"], d["torque_ratio"], fs.ACCENT, ms=fs.MS, label="each disc of the pair")
+    g = np.array([d["gap"].min(), d["gap"].max()])
+    fs.ref(ax0, g, [1, 1], label="one disc alone, $16/3$")
+    ax0.set_xscale("log"); ax0.xaxis.set_minor_formatter(NullFormatter())
+    ax0.set_xlabel(r"gap, $g$"); ax0.set_ylabel(r"torque per disc, $T/T_1$")
+    ax0.legend(loc="upper right", fontsize=7.5); fs.panel(ax0, "a")
+    # (b) the surface velocity around the co-rotating pair at g = 0.5: its magnitude and streamlines
+    f = read("freesurface_field.csv")
+    xs, ys = np.unique(f["x"]), np.unique(f["y"])
+    ux = f["ux"].reshape(len(ys), len(xs)); uy = f["uy"].reshape(len(ys), len(xs))
+    paths = curve_paths("freesurface_curves.csv")
+    X, Y = np.meshgrid(xs, ys)
+    solid = np.zeros(X.shape, bool)                       # the discs: drawn as solid bodies, the fluid around them
+    for x, y in paths:
+        cx, cy = x.mean(), y.mean()
+        solid |= np.hypot(X - cx, Y - cy) < np.hypot(x - cx, y - cy).mean()
+    ux, uy = np.where(solid, np.nan, ux), np.where(solid, np.nan, uy)
+    sp = np.ma.masked_invalid(np.hypot(ux, uy))
+    im = ax1.pcolormesh(xs, ys, sp, cmap=fs.FIELD, shading="gouraud", vmin=0, vmax=1, rasterized=True)
+    ax1.streamplot(xs, ys, np.nan_to_num(ux), np.nan_to_num(uy), color="#e5e7eb", linewidth=0.5, density=1.1,
+                   arrowsize=0.6)                         # light on FIELD
+    from matplotlib.patches import FancyArrowPatch
+    for x, y in paths:
+        ax1.fill(x, y, color="0.86" if fs.DARK else "0.88", zorder=4, lw=0)
+        ax1.plot(np.r_[x, x[0]], np.r_[y, y[0]], color=fs.INK, lw=1.2, zorder=5)
+        cx, cy = x.mean(), y.mean()                       # the sense of rotation: counterclockwise
+        ax1.add_patch(FancyArrowPatch((cx + 0.55, cy), (cx, cy + 0.55), connectionstyle="arc3,rad=0.42",
+                                      arrowstyle="-|>", mutation_scale=9, color="#1f2937", lw=1.2, zorder=6))
+    bare(ax1); ax1.set_xlim(xs.min(), xs.max()); ax1.set_ylim(ys.min(), ys.max())
+    ax1.set_xlabel(r"surface velocity $|u|$ around the rotating pair, $g = 0.5$")
+    cb = fig.colorbar(im, ax=ax1, fraction=0.046, pad=0.02)
+    cb.outline.set_edgecolor(fs.INK); cb.ax.tick_params(labelsize=7.5, color=fs.INK, direction="in")
+    fs.panel(ax1, "b")
+    fs.save(fig, "freesurface")
+
+
+def piston():
+    fig = plt.figure(figsize=(fs.WIDTH * 1.35, 2.75))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.15, 1, 1], wspace=0.35)
+    ax0, ax1 = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[0, 2], projection="polar")
+    # (a) the radiation impedance of a circular piston against the closed form
+    d = read("piston_impedance.csv"); e = read("piston_exact.csv")
+    ax0.plot(d["ka"], d["re"], "o", color=fs.QUAL[0], ms=fs.MS, label=r"$\mathrm{Re}\,Z$")
+    ax0.plot(d["ka"], -d["im"], "s", color=fs.QUAL[1], ms=fs.MS, label=r"$-\mathrm{Im}\,Z$")
+    fs.ref(ax0, e["ka"], e["re"], label="closed form"); fs.ref(ax0, e["ka"], -e["im"])
+    ax0.set_xlabel(r"wavenumber, $ka$"); ax0.set_ylabel(r"impedance, $Z = F/(\pi a^2 v)$")
+    below(ax0, ncol=3); fs.panel(ax0, "a")
+    # (b) the pressure on a star-shaped plate, k = 8
+    s = read("star_pressure.csv"); paths = curve_paths("star_curves.csv")
+    tri = inside_triangulation(s["x"], s["y"], paths)
+    im = ax1.tripcolor(tri, s["abs_p"], cmap=fs.FIELD, shading="gouraud", rasterized=True)
+    draw_outlines(ax1, paths); bare(ax1)
+    ax1.set_xlabel(r"pressure $|p|$ on a star, $k = 8$")
+    cb = fig.colorbar(im, ax=ax1, fraction=0.046, pad=0.02)
+    cb.outline.set_edgecolor(fs.INK); cb.ax.tick_params(labelsize=7.5, color=fs.INK, direction="in")
+    fs.panel(ax1, "b")
+    # (c) its far field over the hemisphere, seen from above: |D| at polar angle θ (radius sin θ), azimuth φ
+    f = read("star_farfield.csv")
+    th, ph = np.unique(f["theta"]), np.unique(f["phi"])
+    D = f["abs_D"].reshape(len(th), len(ph))
+    dB = np.maximum(20 * np.log10(D / D.max()), -30)      # directivity in dB, floored at −30
+    im = ax2.pcolormesh(ph, np.sin(th), dB, cmap=fs.FIELD, shading="auto", vmin=-30, vmax=0, rasterized=True)
+    ax2.set_yticks([]); ax2.set_xticks([]); ax2.spines["polar"].set_color(fs.INK)
+    ax2.set_xlabel(r"far field $|D(\theta, \phi)|$ in dB, from above")
+    cb = fig.colorbar(im, ax=ax2, fraction=0.046, pad=0.08)
+    cb.outline.set_edgecolor(fs.INK); cb.ax.tick_params(labelsize=7.5, color=fs.INK, direction="in")
+    fs.panel(ax2, "c")
+    fs.save(fig, "piston")
+
+
+ALL = dict(gallery=gallery, validation=validation, examples=examples, pointwise=pointwise, plates=plates,
+           freesurface=freesurface, piston=piston)
+for name in (sys.argv[1:] or ALL):         # all figures, or those named: plot_figures.py plates piston
+    ALL[name]()

@@ -20,7 +20,7 @@ struve1(x) = 2x / π * sum(w * cos(θ)^2 * sin(x * sin(θ)) for (θ, w) in zip(�
 Zex(ka) = 1 - SpecialFunctions.besselj1(2ka) / ka - im * struve1(2ka) / ka
 
 p = 8
-_, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
+_, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p; coarse_interior=true)
 sw = smooth_weights(ad); v = ones(length(ad))
 for k in (0.5, 1.0, 2.0, 4.0, 8.0)
     Z = sum(sw .* pressure(ad, k, v)) / π
@@ -28,7 +28,8 @@ for k in (0.5, 1.0, 2.0, 4.0, 8.0)
 end
 
 # a five-armed star at k = 8: the pressure on it, the radiated power and the far field
-_, ads, _ = build_mesh(discretize_curve(θ -> (1 + 0.3cos(5θ)) * Vec2(cos(θ), sin(θ)), p), p)
+star = θ -> (1 + 0.3cos(5θ)) * Vec2(cos(θ), sin(θ))
+_, ads, _ = build_mesh(discretize_curve(star, p; tol=1e-4, lfs_factor=3), p; coarse_interior=true)
 k = 8.0; ps = pressure(ads, k, ones(length(ads))); sws = smooth_weights(ads)
 D(θ, φ) = sum(sws .* cis.(-k * sin(θ) .* (cos(φ) .* getindex.(ads.x, 1) .+ sin(φ) .* getindex.(ads.x, 2))))
 P = real(sum(sws .* ps)) / 2                            # radiated power ½ Re ∫ p v̄ dA

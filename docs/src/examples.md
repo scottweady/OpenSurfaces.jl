@@ -1,125 +1,143 @@
 # Examples
 
-Each script in `examples/` solves or evaluates a problem with an exact solution and prints its errors:
+Three small problems from physics, each a script in `examples/` that runs in about fifteen seconds:
 
 ```
-julia -t 8 --project examples/charged_disc.jl
+julia -t 8 --project examples/charged_plates.jl
 ```
 
-The snippets below are the core of each script; the numbers are its output.
+The meshes are coarse (p = 8, a few thousand nodes): the examples illustrate the API, and the accuracy is checked
+under [Validation](@ref validation-solves). The snippets are the core of each script; the numbers are its output.
 
-![Solved edge-singular densities, their errors, convergence in p, and a kernel table](assets/examples-light.png)
-![Solved edge-singular densities, their errors, convergence in p, and a kernel table](assets/examples-dark.png)
+## Charged plates
 
-*(a)* The charged-disc and rigid-disc densities at p = 10 against the exact ones (dashed). *(b)* Relative error at
-every node against the distance to the edge. *(c)* Convergence in p of the densities, the total charge and the drag.
-*(d)* The table error of the screened kernel's remainder.
+Three conducting plates in the plane: a disc, an ellipse with a hole and a rounded square. Holding plate ``j`` at
+potential 1 and the others at 0, the first-kind equation
 
-## First-kind solves
+```math
+\int_\Omega \frac{\sigma(y)}{4\pi|x - y|}\,dA_y = \phi_j(x), \qquad x \in \Omega,
+```
 
-### The charged disc
-
-`charged_disc.jl`: a conducting disc at potential 1, ``\int_\Omega \sigma(y)/(4\pi|x - y|)\,dA_y = 1``. Exact:
-``\sigma = 4/(\pi\sqrt{1 - r^2})`` and capacitance ``Q = 8``.
+gives column ``j`` of the capacitance matrix, ``C_{ij}`` the charge on plate ``i``. The density has the
+``d^{-1/2}`` edge singularity, so it is solved in the stored form; one LU factorization serves the three solves.
 
 ```julia
-_, ad, _ = build_mesh(discretize_curve(θ -> Vec2(cos(θ), sin(θ)), p), p)
-E = Evaluator(Laplace3D(), ad; fast=:direct, tol=1e-8)     # stored (edge-weighted) density
-σ̃ = evaluator_matrix(E) \ ones(length(ad))                      # dense first-kind solve
-σ = σ̃ .* ad.wfac                                                 # physical density
-Q = sum(ad.w .* σ̃)                                               # total charge
+kw = (; tol = 1e-4, lfs_factor = 3)                    # coarse panels suffice here
+disc = discretize_curve(circ(Vec2(-2.4, 0.3), 1.0), p; kw...)
+ell, hole = discretize_curves([θ -> Vec2(0.4 + 1.1cos(θ), -0.2 + 0.7sin(θ)), circ(Vec2(0.55, -0.15), 0.3)], p; kw...)
+sq = discretize_curve(square(Vec2(2.9, 0.4), 0.9), p; kw...)
+bd, ad, _ = build_mesh([[disc], [ell, reverse_curve(hole)], [sq]], p; coarse_interior = true)
+
+F = lu(evaluator_matrix(Evaluator(Laplace3D(), ad; fast = :direct)))
+for j in 1:3
+    φ = zeros(length(ad)); φ[drop_nodes(ad, j)] .= 1
+    σ̃ = F \ φ
+    C[:, j] = [sum(ad.w[drop_nodes(ad, i)] .* σ̃[drop_nodes(ad, i)]) for i in 1:3]
+end
 ```
 
-The density is within 4.8e-5, 6.8e-6 and 9.6e-7 at p = 8, 10, 12, and the charge within 1.9e-8, 8.5e-10 and 5.5e-11.
+```
+3 plates, 5952 area nodes
+capacitance matrix:
+  8.5356  -1.6633  -0.6623
+ -1.6633   8.0214  -2.001
+ -0.6623  -2.001    8.8671
+symmetry |C − Cᵀ|/|C| = 1.0e-09
+```
 
-### The rigid disc
+The matrix is symmetric to 1e-9, positive on the diagonal and negative off it. A disc alone has ``C = 8``; with its
+neighbours grounded its self-capacitance rises to 8.54.
 
-`rigid_disc.jl`: a disc translating with velocity ``e_x`` in the free surface of a fluid half-space. Exact:
-``f = 8/(3\pi\sqrt{1 - r^2})\,e_x`` and drag ``16/3``.
+![The charge density with the middle plate at potential 1, and the capacitance matrix](assets/plates-light.png)
+![The charge density with the middle plate at potential 1, and the capacitance matrix](assets/plates-dark.png)
+
+*(a)* The charge density with the ellipse at potential 1: positive on it, negative on the edges of its grounded
+neighbours that face it (the color range is clipped; ``\sigma`` grows like ``d^{-1/2}`` at every edge).
+*(b)* The capacitance matrix.
+
+## Plates on a free surface
+
+Two rigid discs of radius 1 rotate in the free surface of a fluid half-space of viscosity 1, each about its own
+centre ``c_i`` with angular velocity 1 in the same sense, their centres a gap ``g`` apart. The traction ``f`` on the
+plates solves
+
+```math
+\int_\Omega G(x - y)\,f(y)\,dA_y = e_z \times (x - c_i), \qquad x \in \Omega_i,
+```
+
+with ``G`` the in-plane block of the half-space Stokeslet (`Stokeslet3D()`). The torque on disc ``i`` is
+``\int_{\Omega_i} (x - c_i) \times f\,dA``; one disc alone has ``16/3``, half that of a disc in an unbounded fluid.
 
 ```julia
-E = Evaluator(Stokeslet3D(), ad; fast=:direct, tol=1e-8)        # a 2N × 2N operator
-f̃ = deinterleave(evaluator_matrix(E) \ interleave(fill(Vec2(1, 0), N)))
-F = sum(ad.w .* f̃)                                              # drag
+spin(x, c) = Vec2(-(x[2] - c[2]), x[1] - c[1])          # e_z × (x − c)
+nd = node_drop(ad)                                      # the disc of each node
+u = [spin(x, cs[nd[i]]) for (i, x) in enumerate(ad.x)]
+f̃ = deinterleave(evaluator_matrix(Evaluator(Stokeslet3D(), ad; fast = :direct)) \ interleave(u))
+T = [sum(ad.w[i] * cross2(ad.x[i] - cs[d], f̃[i]) for i in drop_nodes(ad, d)) for d in 1:2]
+u_off = Evaluator(Stokeslet3D(), ad; targets = off)(f̃)  # the surface velocity at points `off` the plates
 ```
 
-The traction is within 5.4e-5, 7.4e-6 and 1.1e-6 at p = 8, 10, 12, and the drag within 1.2e-8, 5.7e-10 and 3.6e-11.
+```
+one disc alone: torque 5.333335 (16/3 = 5.333333)
+gap 0.10: torque per disc 5.90446, 1.1071 of one disc alone
+gap 0.50: torque per disc 5.51418, 1.0339 of one disc alone
+gap 4.00: torque per disc 5.33977, 1.0012 of one disc alone
+```
 
-## Potentials
+![The torque on each disc against the gap, and the surface velocity around the rotating pair](assets/freesurface-light.png)
+![The torque on each disc against the gap, and the surface velocity around the rotating pair](assets/freesurface-dark.png)
 
-### Pointwise errors on an ellipse
+*(a)* In the gap the two surfaces move in opposite directions, so the torque on each disc rises as the gap closes.
+*(b)* The surface velocity around the pair at ``g = 0.5``, with its streamlines; the discs (gray) both turn
+counterclockwise. Each drags a vortex, and the two meet at a stagnation point in the gap.
 
-![Pointwise errors of the single layer on an ellipse: a map, against the distance to the edge, and against tol](assets/pointwise-light.png)
-![Pointwise errors of the single layer on an ellipse: a map, against the distance to the edge, and against tol](assets/pointwise-dark.png)
+## A vibrating plate
 
-`ellipse_single_layer.jl`: the single layer of the charge density of a conducting elliptic disc (``a = 2``,
-``b = 1``), whose potential is the constant ``V = b\,K(e)/2``. One evaluator covers three target sets in one fast
-sum: the area nodes, ``\Gamma``, and 160 points down to 1e-6 from the edge.
+A plate in a rigid baffle (the plane ``z = 0``) vibrates normal to itself with velocity ``v\,e^{-i\omega t}``.
+Rayleigh's integral gives the pressure on it (``\rho_0 c = 1``, wavenumber ``k``),
+
+```math
+p(x) = -ik \int_\Omega G(x - y)\,v(y)\,dA_y,
+```
+
+```math
+G(r) = \frac{e^{ik\rho}}{2\pi\rho} = \frac{2}{4\pi\rho} + \frac{e^{ik\rho} - 1}{2\pi\rho},
+```
+
+the singular part summed by the real `Laplace3D` evaluator and the bounded remainder by a `ComplexEvaluator`. The
+velocity is smooth, so both take `density = :smooth`. For a circular piston of radius ``a`` the force is checked
+against the classical radiation impedance,
+
+```math
+\frac{F}{\pi a^2 v} = 1 - \frac{J_1(2ka)}{ka} - i\,\frac{H_1(2ka)}{ka},
+```
+
+with ``J_1`` the Bessel and ``H_1`` the Struve function.
 
 ```julia
-σ̃ = 1 ./ ω.(ad.x) ./ ad.wfac                       # stored density, smooth up to Γ
-E = Evaluator(Laplace3D(), ad; targets=(:area, :boundary, pts), bd, tol)
-uA, uΓ, uP = E(σ̃)
+function pressure(ad, k, v)
+    S = Evaluator(Laplace3D(), ad; density = :smooth)
+    R = ComplexEvaluator(r -> (ρ = norm(r); ρ == 0 ? im * k / 2π : (cis(k * ρ) - 1) / (2π * ρ)), ad;
+                         density = :smooth)
+    -im * k * (2 .* S(v) .+ R * complex.(v))
+end
+Z = sum(smooth_weights(ad) .* pressure(ad, k, ones(length(ad)))) / π
 ```
 
-The error drops with tol until it reaches a floor set by p, the resolution of the density on the panels: about
-3e-6, 3e-7 and 4e-8 at p = 8, 10, 12 (1e-7 to 1e-9 on ``\Gamma``). Below that floor only a higher p helps. *(a)* The error map at p = 10: set panel by panel, largest on the interior panels next to the
-edge layer. *(b)* Error against the distance to the edge. *(c)* Error against tol.
-
-### The single layer on the disc
-
-`single_layer_disc.jl`: the 3D Laplace single layer (an `Evaluator` of `Laplace3D`) of a unit density on the unit disc against ``E(r^2)/\pi``, at the area nodes
-and on ``\Gamma`` (where it is ``1/\pi``).
-
-```julia
-S = Evaluator(Laplace3D(), ad; density=:smooth, tol)
-u = S(ones(length(ad)))
-EΓ = Evaluator(Laplace3D(), ad; density=:smooth, targets=bd.x, tol)
+```
+piston, ka = 0.5: Z = 0.119899 -0.396915i, error 4.5e-09
+piston, ka = 2.0: Z = 1.033022 -0.534863i, error 6.4e-09
+piston, ka = 8.0: Z = 0.988700 -0.102132i, error 3.0e-08
+star, k = 8: max |p| 1.860, radiated power 1.69654 (from the surface pressure), 1.69654 (from the far field)
 ```
 
-The error is 7.8e-9 at the area nodes and 3.2e-10 on ``\Gamma`` at the default tol, and 6e-12 at tol 1e-8.
+The script then takes a five-armed star at ``k = 8``. Its radiated power,
+``\tfrac12\mathrm{Re}\int_\Omega p\,\bar v\,dA``, agrees with the power through the far hemisphere, computed from the
+far field ``D(\theta, \phi) = \int_\Omega v\,e^{-ik\sin\theta\,(x\cos\phi + y\sin\phi)}\,dA``.
 
-### The 2D Stokes single layer
+![The piston's impedance against the closed form, the pressure on a star, and its far field](assets/piston-light.png)
+![The piston's impedance against the closed form, the pressure on a star, and its far field](assets/piston-dark.png)
 
-`stokes2d_curve.jl`: the 2D Stokes single layer on a five-armed star, where ``S[n] = 0`` on ``\Gamma`` and inside and
-the interior traction of ``S[n]`` is ``n``; and on circles, where a constant density gives a known constant.
-
-```julia
-bd = BoundaryDisc(discretize_curve(θ -> (1 + 0.3cos(5θ)) * Vec2(cos(θ), sin(θ)), p; tol), p)
-A = stokes2d_slp_velocity_matrix(bd; tol)                           # S on Γ
-T = traction_self_matrix(bd)                                        # its interior traction on Γ
-uX = Evaluator(FilmStokeslet(1.0, Inf), bd; targets=X, tol)(bd.n)   # S[n] inside
-```
-
-On the star (1020 nodes), ``S[n]`` is within 2.1e-13 on ``\Gamma`` and 6.8e-13 inside, and its traction within
-6e-15 of ``n``. On the circles the error is about 5e-15.
-
-## Kernels and geometry
-
-### A kernel from its symbol
-
-`screened_kernel.jl`: ``e^{-\kappa\rho}/(4\pi\rho)`` from its symbol ``1/(2\sqrt{k^2 + \kappa^2})`` on the base
-`Laplace3D()`.
-
-```julia
-Δ(k) = (s = sqrt(k^2 + κ^2); -κ^2 / (2k * s * (k + s)))         # the remainder, written stably
-K = SymbolKernel(k -> 1 / (2sqrt(k^2 + κ^2)); base=Laplace3D(), scale=1/κ, outputs=(:value,), remainder=Δ)
-u = Evaluator(Laplace3D(), ad; density=:smooth, tol, remainder=K)(ones(length(ad)))
-```
-
-The remainder decays algebraically, so the constructor warns. The table is within 1.8e-5 of ``|\ell(0)|`` at
-``\rho = 0`` and 9.4e-8 for ``\rho \ge 0.1``. ``S_\kappa[1]`` on the disc is within 6.4e-9 of a polar-ray reference
-at tol 1e-6.
-
-### Holes and several drops
-
-`holes_and_drops.jl`: an ellipse with two holes plus a disc, discretized together and meshed.
-
-```julia
-outer, hole1, hole2 = discretize_curves([θ -> Vec2(a * cos(θ), b * sin(θ)), circ(h1, r1), circ(h2, r2)], p)
-drop2 = discretize_curve(circ(c2, R), p)
-bd, ad, _ = build_mesh([[outer, reverse_curve(hole1), reverse_curve(hole2)], [drop2]], p)
-q = mesh_quality(ad)
-```
-
-21,800 nodes on 218 panels. The total area is exact to 3.8e-14 and the second moment of the disc to 1e-15.
+*(a)* The piston's impedance against the closed form (dashed). *(b)* The pressure on the star at ``k = 8``.
+*(c)* Its far field over the hemisphere seen from above (radius ``\sin\theta``), in dB: a main lobe along the normal
+and side lobes with the star's five-fold symmetry.

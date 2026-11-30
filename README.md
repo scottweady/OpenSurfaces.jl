@@ -38,7 +38,7 @@ module docstring, `?OpenSurfaces`.
 | `src/quadrature/` | boundary (`line_quad.jl`) and area corrections (polar, near, principal value) |
 | `src/evaluators/` | `Evaluator`, `ComplexEvaluator`, operators and dense blocks, volume potentials, single layer, torsion weight |
 | `test/` | regression tests (`test_*.jl`); `validation/` the opt-in convergence sweeps |
-| `examples/` | scripts against exact solutions: `julia -t 8 --project examples/<name>.jl` |
+| `examples/` | scripts: exact solutions (Validation) and small physical problems (Examples): `julia -t 8 --project examples/<name>.jl` |
 | `docs/` | the documentation (`julia --project=docs docs/make.jl`) |
 
 ## Tests

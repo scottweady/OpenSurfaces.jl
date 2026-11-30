@@ -9,10 +9,11 @@ using OpenSurfaces, LinearAlgebra, Printf
 p = 8
 circ(c, r) = θ -> c + r * Vec2(cos(θ), sin(θ))
 square(c, a) = θ -> c + a * Vec2(cos(θ), sin(θ)) / (cos(θ)^8 + sin(θ)^8)^(1 / 8)      # a superellipse
-disc = discretize_curve(circ(Vec2(-2.4, 0.3), 1.0), p)
-ell, hole = discretize_curves([θ -> Vec2(0.4 + 1.1cos(θ), -0.2 + 0.7sin(θ)), circ(Vec2(0.55, -0.15), 0.3)], p)
-sq = discretize_curve(square(Vec2(2.9, 0.4), 0.9), p)
-bd, ad, _ = build_mesh([[disc], [ell, reverse_curve(hole)], [sq]], p)
+kw = (; tol=1e-4, lfs_factor=3)                         # an illustration: coarse panels suffice
+disc = discretize_curve(circ(Vec2(-2.4, 0.3), 1.0), p; kw...)
+ell, hole = discretize_curves([θ -> Vec2(0.4 + 1.1cos(θ), -0.2 + 0.7sin(θ)), circ(Vec2(0.55, -0.15), 0.3)], p; kw...)
+sq = discretize_curve(square(Vec2(2.9, 0.4), 0.9), p; kw...)
+bd, ad, _ = build_mesh([[disc], [ell, reverse_curve(hole)], [sq]], p; coarse_interior=true)
 @printf("%d plates, %d area nodes\n", ndrops(ad), length(ad))
 
 E = Evaluator(Laplace3D(), ad; fast=:direct)        # stored (edge-weighted) density
