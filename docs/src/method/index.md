@@ -16,4 +16,5 @@ u_i = \underbrace{\textstyle\sum_{j \ne i} K(x_i - y_j)\, w_j\, \tilde\mu_j}_{\t
 4. [Kernels from Fourier symbols](@ref method-symbols): a standard kernel plus a tabulated remainder.
 5. [Limits](@ref): what the method does not do.
 
-The checks against exact solutions are on the [Validation](@ref) page.
+The checks against exact solutions are under Validation: [building blocks](@ref validation-blocks) and
+[solves and potentials](@ref validation-solves).

@@ -1,8 +1,8 @@
-# Validation
+# [Building blocks](@id validation-blocks)
 
-Every check here compares OpenSurfaces against an exact solution or a direct sum. The four pieces are checked
-separately: the area quadrature, the boundary quadrature, the fast sums and the kernels from symbols. The
-[Examples](@ref) then check them together, in solves and potentials against exact solutions.
+Every check here compares OpenSurfaces against an exact solution or a direct sum. This page checks the pieces
+separately: the area quadrature, the boundary quadrature, the fast sums, the kernels from symbols and the edge
+profiles. [Solves and potentials](@ref validation-solves) checks them together.
 
 The error should fall spectrally in ``p`` until it reaches the requested `tol`, and stay below `tol` once it does.
 
@@ -14,8 +14,8 @@ The unit disc with 16 boundary panels at every ``p``, `tol` = 1e-10, against fou
 - ``S[1/\omega] = \pi/4`` at the area nodes and on ``\Gamma``: the edge-singular density of a first-kind equation;
 - ``S[e_x/2\pi\omega] = (3/32)\,e_x`` for the half-space Stokeslet with ``\mu_{3D} = 2``: the rigid disc.
 
-![Area quadrature error against p](assets/validation-area-light.png)
-![Area quadrature error against p](assets/validation-area-dark.png)
+![Area quadrature error against p](../assets/validation-area-light.png)
+![Area quadrature error against p](../assets/validation-area-dark.png)
 
 All four converge spectrally. The smooth density reaches 1e-13 by ``p = 8``. The edge-singular densities converge
 more slowly in the interior, where ``1/\omega`` is steep but not singular, and reach 3e-10 at ``p = 14``
@@ -28,8 +28,8 @@ more slowly in the interior, where ``1/\omega`` is steep but not singular, and r
 - the 2D Laplace single layer of ``\cos 5\theta`` on the unit circle (12 panels), against ``-r^5\cos 5\theta/10``;
 - the 2D Stokes single layer of the normal on a five-armed star (48 panels), against ``S[n] = 0``.
 
-![Boundary quadrature error against p](assets/validation-line-light.png)
-![Boundary quadrature error against p](assets/validation-line-dark.png)
+![Boundary quadrature error against p](../assets/validation-line-light.png)
+![Boundary quadrature error against p](../assets/validation-line-dark.png)
 
 Targets near ``\Gamma`` converge at the same rate as targets on it. Laplace reaches rounding (1e-15) by ``p = 14``, and Stokes
 on the star reaches 3e-13 to 6e-13 at ``p = 16``.
@@ -38,8 +38,8 @@ on the star reaches 3e-13 to 6e-13 at ``p = 16``.
 
 The 8600 nodes of an ellipse mesh with random vector sources, against direct sums, for each requested tolerance.
 
-![Fast sum error against the requested tolerance](assets/validation-fast-light.png)
-![Fast sum error against the requested tolerance](assets/validation-fast-dark.png)
+![Fast sum error against the requested tolerance](../assets/validation-fast-light.png)
+![Fast sum error against the requested tolerance](../assets/validation-fast-dark.png)
 
 Every method stays below the dashed line, error = tol, from 1e-3 to 1e-11.
 
@@ -52,8 +52,8 @@ Tables of `SymbolKernel` remainders against their closed forms, by the number of
 - the screened kernel ``e^{-\kappa\rho}/4\pi\rho`` on the base `LaplaceKernel3D()`, whose remainder decays only
   algebraically in ``k``.
 
-![Symbol table error against the Chebyshev points per panel](assets/validation-symbol-light.png)
-![Symbol table error against the Chebyshev points per panel](assets/validation-symbol-dark.png)
+![Symbol table error against the Chebyshev points per panel](../assets/validation-symbol-light.png)
+![Symbol table error against the Chebyshev points per panel](../assets/validation-symbol-dark.png)
 
 The exponential pair converges spectrally, to 6e-15 at ``n_q = 16``. The screened kernel stays at 2e-6 to 5e-5: its
 error comes from the truncated ``k`` integral and sits at ``\rho \to 0``, so more points per panel don't help

@@ -38,5 +38,6 @@ u = single_layer(S, ones(length(ad)))       # within 8e-9 of E(r²)/π at the de
 
 - Getting started: [installation](@ref start-install), [meshes](@ref start-meshes), [evaluators and solves](@ref start-evaluators), [kernels](@ref start-kernels).
 - [Method](@ref "Method overview"): how the geometry, quadrature and fast sums work, and their limits.
-- [Examples](@ref): scripts checked against exact solutions.
+- Validation: the [building blocks](@ref validation-blocks), and [solves and potentials](@ref validation-solves) against exact solutions.
+- [Examples](@ref): charged plates, plates on a free surface, a vibrating plate.
 - [API reference](@ref) and [Code map](@ref).
