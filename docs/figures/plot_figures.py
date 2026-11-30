@@ -251,9 +251,9 @@ def pointwise():
     P = np.pad(np.where(np.isnan(E), -np.inf, E), w, constant_values=-np.inf)
     win = np.lib.stride_tricks.sliding_window_view(P, (2 * w + 1, 2 * w + 1)).max(axis=(2, 3))
     E = np.where(np.isnan(E), np.nan, win)
-    lo = 1e-13
+    lo, hi = 1e-11, 1e-6                                  # the 1st percentile to the largest error
     im = ax0.pcolormesh(xs, ys, np.ma.masked_invalid(np.log10(np.maximum(E, lo))), cmap=fs.FIELD, shading="auto",
-                        vmin=np.log10(lo), vmax=np.log10(3e-8), rasterized=True)
+                        vmin=np.log10(lo), vmax=np.log10(hi), rasterized=True)
     pn = read("pointwise_panels.csv")
     for k in np.unique(pn["panel"]):
         m = pn["panel"] == k
@@ -262,8 +262,8 @@ def pointwise():
     ax0.plot(xs.max() * np.cos(th), ys.max() * np.sin(th), color=fs.INK, lw=0.8)
     bare(ax0); fs.panel(ax0, "a")
     cb = fig.colorbar(im, ax=ax0, orientation="horizontal", fraction=0.07, pad=0.05, aspect=30)
-    cb.set_ticks([-13, -12, -11, -10, -9, -8])
-    cb.set_ticklabels([rf"$10^{{{k}}}$" for k in range(-13, -7)])
+    cb.set_ticks(range(-11, -5))
+    cb.set_ticklabels([rf"$10^{{{k}}}$" for k in range(-11, -5)])
     cb.ax.tick_params(labelsize=7.5)
     cb.set_label(r"$|u - V|/V$ on a grid, local max, $p = 10$, tol $= 10^{-10}$", fontsize=9)
     # (b) the largest error against the distance to the edge, p = 10, for four tolerances
